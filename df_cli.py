@@ -1,0 +1,594 @@
+#!/usr/bin/env python3
+"""Unified CLI for the Dwarf Fortress Steam Edition Autonomous AI Agent.
+
+Zero MCP context overhead, zero third-party Python dependencies.
+Speaks native DFHack TCP RPC (127.0.0.1:5000) to `lua/df_agent_bridge.lua`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from df_agent import formatters
+from df_agent.client import DFAgentClient
+from df_agent.installer import install_script_path
+from df_agent.journal import append_journal, load_cursor, load_lessons, read_journal, record_lesson, save_cursor
+from df_agent.launcher import backup_saves, launch_df
+from df_agent.rpc import DFAgentError
+from df_agent.watch import run_watch_loop
+
+
+def _print_result(env: dict[str, Any], as_json: bool, formatter: Any = None) -> None:
+    if as_json or formatter is None:
+        print(json.dumps(env, indent=2, ensure_ascii=False))
+    else:
+        print(formatter(env))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="df_cli.py",
+        description="Real-time DFHack RPC CLI for autonomous Dwarf Fortress Steam Edition play.",
+        allow_abbrev=False,
+    )
+    p.add_argument("--host", default=None, help="DFHack RPC host (default 127.0.0.1)")
+    p.add_argument("--port", type=int, default=None, help="DFHack RPC port (default 5000)")
+    p.add_argument("--timeout", type=float, default=15.0, help="RPC socket timeout seconds")
+    p.add_argument("--json", action="store_true", dest="as_json", help="Emit full JSON envelope")
+
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    # Install / Launch / Backup / Reload
+    sp = sub.add_parser("install", help="Register lua/ in dfhack-config/script-paths.txt and reload live")
+    sp.add_argument("--df-dir", default=None, help="Path to Dwarf Fortress install folder")
+    sp.add_argument("--no-reload", action="store_true", help="Skip live DFHack reload check")
+
+    sp = sub.add_parser("launch", help="Launch Dwarf Fortress Steam Edition directly and wait for DFHack RPC")
+    sp.add_argument("--df-dir", default=None, help="Path to Dwarf Fortress install folder")
+    sp.add_argument("--wait", type=float, default=30.0, help="Seconds to wait for DFHack RPC")
+    sp.add_argument("--stay-alive", action="store_true", help="Stay running attached to the DF process (for daemon hosts)")
+
+    sp = sub.add_parser("backup-saves", help="Back up %APPDATA%\\Bay 12 Games\\Dwarf Fortress\\save\\ safely")
+    sp.add_argument("--label", default=None, help="Backup folder name under backups/")
+
+    sub.add_parser("reload", help="Reload DFHack Lua scripts live without restarting DF")
+
+    # Observation (strict fair-play fog-of-war enforced unconditionally)
+    sub.add_parser("status", help="Game, world, date, KPIs, camera, and live alerts")
+
+    sp = sub.add_parser("feed", help="Paginated announcements & combat reports (persists cursor)")
+    sp.add_argument("--since-id", type=int, default=None, help="Override saved cursor")
+    sp.add_argument("--limit", type=int, default=50)
+    sp.add_argument("--no-cursor", action="store_true", help="Do not update saved cursor")
+    sp.add_argument("--no-combat", action="store_true")
+    sp.add_argument("--no-cancellations", action="store_true")
+
+    sub.add_parser("alerts", help="Live crisis alerts only")
+
+    sp = sub.add_parser("units", help="List citizens, livestock, visitors, wildlife, ghosts, hostiles, or all")
+    sp.add_argument("--group", default="citizens", choices=["citizens", "livestock", "visitors", "wildlife", "ghosts", "hostiles", "all"])
+
+    sp = sub.add_parser("unit-detail", help="Full storytelling dossier for a single unit ID")
+    sp.add_argument("unit_id", type=int)
+
+    sub.add_parser("threats", help="Active visible hostile units with decisive combat traits")
+    sub.add_parser("moods", help="Active strange moods and workshop demands")
+    sub.add_parser("stocks", help="Compact inventory summary (food, drink, wood, stone, furniture, gear)")
+    sub.add_parser("fort", help="Workshops, farms, stockpiles, zones, orders, nobles, squads, plugins")
+    sub.add_parser("map-overview", help="Map bounds, fort centroid, wagon, active z-levels, surface sample")
+
+    sp = sub.add_parser("geology", help="Per-z-level visible soil/stone/aquifer/ore breakdown")
+    sp.add_argument("--x", type=int, default=None)
+    sp.add_argument("--y", type=int, default=None)
+    sp.add_argument("--z", type=int, default=None)
+    sp.add_argument("--radius", type=int, default=16)
+    sp.add_argument("--z-span", type=int, default=20)
+
+    sp = sub.add_parser("slice", help="2D ASCII map slice at a z-level (fog-of-war enforced)")
+    sp.add_argument("z", type=int)
+    sp.add_argument("--cx", type=int, default=None)
+    sp.add_argument("--cy", type=int, default=None)
+    sp.add_argument("--w", type=int, default=50)
+    sp.add_argument("--h", type=int, default=30)
+    sp.add_argument("--x1", type=int, default=None)
+    sp.add_argument("--y1", type=int, default=None)
+    sp.add_argument("--x2", type=int, default=None)
+    sp.add_argument("--y2", type=int, default=None)
+
+    sp = sub.add_parser("pathable", help="Check walkability between two 3D tiles")
+    sp.add_argument("x1", type=int)
+    sp.add_argument("y1", type=int)
+    sp.add_argument("z1", type=int)
+    sp.add_argument("x2", type=int)
+    sp.add_argument("y2", type=int)
+    sp.add_argument("z2", type=int)
+
+    # Simulation & Spectator
+    sub.add_parser("pause", help="Pause simulation")
+    sub.add_parser("unpause", help="Unpause simulation")
+
+    sp = sub.add_parser("run-ticks", help="Unpause for N ticks then auto-pause")
+    sp.add_argument("ticks", type=int)
+
+    sp = sub.add_parser("watch", help="Run live in real time, slow combat FPS, stream feed, auto-pause on crisis")
+    sp.add_argument("--seconds", type=float, default=30.0)
+    sp.add_argument("--max-ticks", type=int, default=None)
+    sp.add_argument("--poll", type=float, default=1.5)
+    sp.add_argument("--leave-running", action="store_true")
+    sp.add_argument("--no-crisis-pause", action="store_true")
+    sp.add_argument("--spectate", action="store_true")
+    sp.add_argument("--combat-fps", type=int, default=20)
+
+    sp = sub.add_parser("camera", help="Center visible Steam camera on (x,y,z)")
+    sp.add_argument("x", type=int)
+    sp.add_argument("y", type=int)
+    sp.add_argument("z", type=int)
+    sp.add_argument("--highlight", action="store_true")
+
+    sp = sub.add_parser("follow", help="Lock camera on a unit ID (or --off)")
+    sp.add_argument("unit_id", type=int, nargs="?", default=None)
+    sp.add_argument("--off", action="store_true")
+
+    sp = sub.add_parser("spectate", help="Enable/disable DFHack spectate live director")
+    sp.add_argument("state", choices=["on", "off"])
+    sp.add_argument("--auto-unpause", choices=["true", "false"], default=None)
+
+    sp = sub.add_parser("setfps", help="Set simulation FPS cap")
+    sp.add_argument("fps", type=int)
+
+    sub.add_parser("save", help="Trigger non-blocking DF quicksave")
+
+    # Digging & Building
+    sp = sub.add_parser("dig", help="Designate digging/chopping/stairs/smoothing box")
+    sp.add_argument("mode")
+    sp.add_argument("x1", type=int)
+    sp.add_argument("y1", type=int)
+    sp.add_argument("z1", type=int)
+    sp.add_argument("x2", type=int)
+    sp.add_argument("y2", type=int)
+    sp.add_argument("z2", type=int)
+    sp.add_argument("--priority", type=int, default=4)
+    sp.add_argument("--warm", action="store_true")
+    sp.add_argument("--damp", action="store_true")
+    sp.add_argument("--dry-run", action="store_true")
+
+    sp = sub.add_parser("cancel-dig", help="Clear dig designations in a 3D box")
+    sp.add_argument("x1", type=int)
+    sp.add_argument("y1", type=int)
+    sp.add_argument("z1", type=int)
+    sp.add_argument("x2", type=int)
+    sp.add_argument("y2", type=int)
+    sp.add_argument("z2", type=int)
+
+    sp = sub.add_parser("build", help="Place a workshop, farm, furniture, construction, trap, or bridge via buildingplan")
+    sp.add_argument("kind")
+    sp.add_argument("x", type=int)
+    sp.add_argument("y", type=int)
+    sp.add_argument("z", type=int)
+    sp.add_argument("--w", type=int, default=None)
+    sp.add_argument("--h", type=int, default=None)
+    sp.add_argument("--do-now", action="store_true")
+    sp.add_argument("--auto-order", action="store_true")
+    sp.add_argument("--dry-run", action="store_true")
+
+    sp = sub.add_parser("blueprint", help="Apply an inline quickfort CSV blueprint at (x,y,z)")
+    sp.add_argument("mode", choices=["dig", "build", "place", "zone"])
+    sp.add_argument("x", type=int)
+    sp.add_argument("y", type=int)
+    sp.add_argument("z", type=int)
+    sp.add_argument("--file", default=None, help="Read CSV rows from a file")
+    sp.add_argument("--row", action="append", default=[], help="Inline CSV row (repeatable)")
+    sp.add_argument("--command", default="run", choices=["run", "orders", "undo"])
+    sp.add_argument("--dry-run", action="store_true")
+
+    sp = sub.add_parser("set-farm", help="Configure seasonal crops on a farm plot ID")
+    sp.add_argument("building_id", type=int)
+    sp.add_argument("--spring", default=None)
+    sp.add_argument("--summer", default=None)
+    sp.add_argument("--autumn", default=None)
+    sp.add_argument("--winter", default=None)
+    sp.add_argument("--all", dest="all_seasons", default=None)
+    sp.add_argument("--exclude-autofarm", action="store_true")
+
+    sp = sub.add_parser("deconstruct", help="Queue deconstruction of a building ID")
+    sp.add_argument("building_id", type=int)
+
+    # Stockpiles & Zones
+    sp = sub.add_parser("stockpile", help="Create a stockpile box using a category or library/*.dfstock preset")
+    sp.add_argument("preset")
+    sp.add_argument("x1", type=int)
+    sp.add_argument("y1", type=int)
+    sp.add_argument("z", type=int)
+    sp.add_argument("x2", type=int)
+    sp.add_argument("y2", type=int)
+    sp.add_argument("--name", default=None)
+    sp.add_argument("--barrels", type=int, default=None)
+    sp.add_argument("--bins", type=int, default=None)
+    sp.add_argument("--wheelbarrows", type=int, default=None)
+
+    sp = sub.add_parser("stockpile-config", help="Update name or container caps (barrels/bins/wheelbarrows) on a stockpile")
+    sp.add_argument("building_id", type=int)
+    sp.add_argument("--name", default=None)
+    sp.add_argument("--barrels", type=int, default=None)
+    sp.add_argument("--bins", type=int, default=None)
+    sp.add_argument("--wheelbarrows", type=int, default=None)
+
+    sp = sub.add_parser("zone", help="Create an activity zone (and optional tavern/hospital/temple/guildhall/library)")
+    sp.add_argument("kind")
+    sp.add_argument("x1", type=int)
+    sp.add_argument("y1", type=int)
+    sp.add_argument("z", type=int)
+    sp.add_argument("x2", type=int)
+    sp.add_argument("y2", type=int)
+    sp.add_argument("--name", default=None)
+    sp.add_argument("--location", default=None, choices=["tavern", "hospital", "temple", "library", "guildhall"])
+    sp.add_argument("--allow", default=None, choices=["citizens", "residents", "visitors", "members"])
+    sp.add_argument("--profession", default=None)
+
+    sp = sub.add_parser("assign-pasture", help="Assign animals to a Pen/Pasture zone ID")
+    sp.add_argument("zone_id", type=int)
+    sp.add_argument("--filter", default="all_grazers")
+    sp.add_argument("--unit-id", type=int, action="append", default=None)
+
+    # Management & Military
+    sp = sub.add_parser("order-add", help="Queue a manager work order")
+    sp.add_argument("job")
+    sp.add_argument("--amount", type=int, default=5)
+    sp.add_argument("--frequency", default="OneTime", choices=["OneTime", "Daily", "Monthly", "Seasonally", "Yearly"])
+    sp.add_argument("--material", default=None)
+    sp.add_argument("--item-type", default=None)
+    sp.add_argument("--item-subtype", default=None)
+    sp.add_argument("--reaction", default=None)
+
+    sp = sub.add_parser("order-import", help="Import a DFHack orders library preset (e.g. library/basic)")
+    sp.add_argument("preset")
+
+    sp = sub.add_parser("order-cancel", help="Cancel a manager work order ID")
+    sp.add_argument("order_id", type=int)
+
+    sp = sub.add_parser("work-detail", help="List or assign/unassign dwarves in native DF v53 Work Details")
+    sp.add_argument("action", choices=["list", "assign", "unassign"])
+    sp.add_argument("--name", default=None, help="Work detail name (e.g. Miners, Woodcutters)")
+    sp.add_argument("--unit-id", type=int, default=None)
+
+    sp = sub.add_parser("workshop-job", help="Queue a direct task at a specific workshop ID")
+    sp.add_argument("workshop_id", type=int)
+    sp.add_argument("job")
+    sp.add_argument("--count", type=int, default=1)
+    sp.add_argument("--repeat", action="store_true")
+    sp.add_argument("--do-now", action="store_true")
+
+    sp = sub.add_parser("appoint-noble", help="Appoint a dwarf (or 'best') to a noble role")
+    sp.add_argument("role")
+    sp.add_argument("--unit-id", default="best")
+
+    sp = sub.add_parser("pull-lever", help="Queue a dwarf to pull a lever ID")
+    sp.add_argument("lever_id", type=int)
+    sp.add_argument("--normal-priority", action="store_true")
+
+    sp = sub.add_parser("link-lever", help="Queue a mechanic job to link a lever to a target building")
+    sp.add_argument("lever_id", type=int)
+    sp.add_argument("target_id", type=int)
+    sp.add_argument("--urgent", action="store_true")
+
+    sp = sub.add_parser("automation", help="Enable starter DFHack QoL preset or toggle a plugin")
+    sp.add_argument("--preset", choices=["starter", "starter_spectate"], default=None)
+    sp.add_argument("--plugin", default=None)
+    sp.add_argument("--enable", action="store_true")
+    sp.add_argument("--disable", action="store_true")
+
+    sp = sub.add_parser("burrow-box", help="Add/remove/clear tiles in a named burrow")
+    sp.add_argument("name")
+    sp.add_argument("x1", type=int)
+    sp.add_argument("y1", type=int)
+    sp.add_argument("z1", type=int)
+    sp.add_argument("x2", type=int)
+    sp.add_argument("y2", type=int)
+    sp.add_argument("z2", type=int)
+    sp.add_argument("--mode", default="add", choices=["add", "remove", "clear"])
+
+    sp = sub.add_parser("civ-alert", help="Manage civilian emergency alert")
+    sp.add_argument("action", choices=["sound", "clear", "add_burrow", "remove_burrow"])
+    sp.add_argument("--burrow", default=None)
+
+    sp = sub.add_parser("squad-create", help="Create a military squad with a leader unit ID")
+    sp.add_argument("name")
+    sp.add_argument("leader_unit_id", type=int)
+
+    sp = sub.add_parser("squad-assign", help="Add/remove a unit from a squad")
+    sp.add_argument("squad_id", type=int)
+    sp.add_argument("unit_id", type=int)
+    sp.add_argument("--remove", action="store_true")
+
+    sp = sub.add_parser("squad-order", help="Issue move/kill/train/cancel order to a squad")
+    sp.add_argument("squad_id", type=int)
+    sp.add_argument("order", choices=["move", "kill", "train", "cancel"])
+    sp.add_argument("--x", type=int, default=None)
+    sp.add_argument("--y", type=int, default=None)
+    sp.add_argument("--z", type=int, default=None)
+    sp.add_argument("--target", type=int, action="append", default=None)
+
+    # Raw escape hatches
+    sp = sub.add_parser("lua", help="Execute raw Lua inside DFHack")
+    sp.add_argument("code")
+
+    sp = sub.add_parser("cmd", help="Execute any raw DFHack command")
+    sp.add_argument("dfhack_cmd")
+    sp.add_argument("dfhack_args", nargs="*")
+
+    # Local Journal & Self-Improvement Lessons
+    sp = sub.add_parser("journal-add", help="Append a narrative/strategic note to state/fortress_journal.jsonl")
+    sp.add_argument("text")
+    sp.add_argument("--fort", default="")
+    sp.add_argument("--kind", default="decision")
+
+    sp = sub.add_parser("journal-tail", help="Show recent fortress journal entries")
+    sp.add_argument("--limit", type=int, default=20)
+
+    sp = sub.add_parser("lesson-add", help="Record an error/fix lesson into state/lessons.json")
+    sp.add_argument("--action", required=True)
+    sp.add_argument("--symptom", required=True)
+    sp.add_argument("--root-cause", required=True)
+    sp.add_argument("--fix", required=True)
+    sp.add_argument("--error-code", default="")
+    sp.add_argument("--fort", default="")
+    sp.add_argument("--bridge-patch", action="store_true")
+
+    sub.add_parser("lessons", help="List recorded self-improvement lessons")
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    # Local-only commands (no RPC needed unless install live-reloads)
+    if args.cmd == "install":
+        res = install_script_path(df_dir=args.df_dir, reload_live=not args.no_reload)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0
+    if args.cmd == "launch":
+        res = launch_df(df_dir=args.df_dir, wait_seconds=args.wait, stay_alive=args.stay_alive)
+        if not args.stay_alive:
+            print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0
+    if args.cmd == "backup-saves":
+        res = backup_saves(label=args.label)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0
+    if args.cmd == "journal-add":
+        rec = append_journal({"kind": args.kind, "fort": args.fort, "text": args.text})
+        print(json.dumps(rec, indent=2, ensure_ascii=False))
+        return 0
+    if args.cmd == "journal-tail":
+        print(json.dumps(read_journal(limit=args.limit), indent=2, ensure_ascii=False))
+        return 0
+    if args.cmd == "lesson-add":
+        rec = record_lesson(
+            action=args.action,
+            symptom=args.symptom,
+            root_cause=args.root_cause,
+            fix_applied=args.fix,
+            error_code=args.error_code,
+            fort=args.fort,
+            bridge_patch_needed=args.bridge_patch,
+        )
+        print(json.dumps(rec, indent=2, ensure_ascii=False))
+        return 0
+    if args.cmd == "lessons":
+        print(json.dumps(load_lessons(), indent=2, ensure_ascii=False))
+        return 0
+
+    try:
+        with DFAgentClient(host=args.host, port=args.port, timeout=args.timeout) as client:
+            if args.cmd == "reload":
+                _print_result(client.reload(), True)
+            elif args.cmd == "status":
+                _print_result(client.status(), args.as_json, formatters.format_status)
+            elif args.cmd == "feed":
+                st = client.status()
+                save_folder = st["data"].get("save_folder") or "default"
+                since = args.since_id if args.since_id is not None else load_cursor(save_folder)
+                res = client.feed(
+                    since_id=since,
+                    limit=args.limit,
+                    include_combat=not args.no_combat,
+                    include_cancellations=not args.no_cancellations,
+                )
+                if not args.no_cursor:
+                    next_id = int(res["data"]["next_since_id"])
+                    if next_id > since:
+                        save_cursor(save_folder, next_id)
+                _print_result(res, args.as_json, formatters.format_feed)
+            elif args.cmd == "alerts":
+                _print_result(client.alerts(), True)
+            elif args.cmd == "units":
+                _print_result(client.units(group=args.group), args.as_json, formatters.format_units)
+            elif args.cmd == "unit-detail":
+                _print_result(client.unit_detail(args.unit_id), True)
+            elif args.cmd == "threats":
+                _print_result(client.threats(), True)
+            elif args.cmd == "moods":
+                _print_result(client.moods(), True)
+            elif args.cmd == "stocks":
+                _print_result(client.stocks(), args.as_json, formatters.format_stocks)
+            elif args.cmd == "fort":
+                _print_result(client.fort(), args.as_json, formatters.format_fort)
+            elif args.cmd == "map-overview":
+                _print_result(client.map_overview(), args.as_json, formatters.format_map_overview)
+            elif args.cmd == "geology":
+                _print_result(
+                    client.geology(x=args.x, y=args.y, z=args.z, radius=args.radius, z_span=args.z_span),
+                    args.as_json,
+                    formatters.format_geology,
+                )
+            elif args.cmd == "slice":
+                _print_result(
+                    client.slice(
+                        args.z,
+                        cx=args.cx, cy=args.cy, w=args.w, h=args.h,
+                        x1=args.x1, y1=args.y1, x2=args.x2, y2=args.y2,
+                    ),
+                    args.as_json,
+                    formatters.format_slice,
+                )
+            elif args.cmd == "pathable":
+                _print_result(client.pathable(args.x1, args.y1, args.z1, args.x2, args.y2, args.z2), True)
+            elif args.cmd == "pause":
+                _print_result(client.pause(), True)
+            elif args.cmd == "unpause":
+                _print_result(client.unpause(), True)
+            elif args.cmd == "run-ticks":
+                _print_result(client.run_ticks(args.ticks), True)
+            elif args.cmd == "watch":
+                res = run_watch_loop(
+                    client,
+                    seconds=args.seconds,
+                    max_ticks=args.max_ticks,
+                    poll_interval=args.poll,
+                    pause_at_end=not args.leave_running,
+                    pause_on_crisis=not args.no_crisis_pause,
+                    enable_spectate=args.spectate,
+                    combat_fps=args.combat_fps,
+                )
+                print(json.dumps(res, indent=2, ensure_ascii=False))
+            elif args.cmd == "camera":
+                _print_result(client.camera(args.x, args.y, args.z, highlight=args.highlight), True)
+            elif args.cmd == "follow":
+                _print_result(client.follow(unit_id=args.unit_id, off=args.off), True)
+            elif args.cmd == "spectate":
+                auto_unpause = None if args.auto_unpause is None else (args.auto_unpause == "true")
+                _print_result(client.spectate(args.state == "on", auto_unpause=auto_unpause), True)
+            elif args.cmd == "setfps":
+                _print_result(client.setfps(args.fps), True)
+            elif args.cmd == "save":
+                _print_result(client.save(), True)
+            elif args.cmd == "dig":
+                _print_result(
+                    client.dig(
+                        args.mode, args.x1, args.y1, args.z1, args.x2, args.y2, args.z2,
+                        priority=args.priority, warm=args.warm, damp=args.damp, dry_run=args.dry_run,
+                    ),
+                    True,
+                )
+            elif args.cmd == "cancel-dig":
+                _print_result(client.cancel_dig(args.x1, args.y1, args.z1, args.x2, args.y2, args.z2), True)
+            elif args.cmd == "build":
+                _print_result(
+                    client.build(
+                        args.kind, args.x, args.y, args.z,
+                        w=args.w, h=args.h, do_now=args.do_now, auto_order=args.auto_order, dry_run=args.dry_run,
+                    ),
+                    True,
+                )
+            elif args.cmd == "blueprint":
+                rows = list(args.row)
+                if args.file:
+                    rows.extend(Path(args.file).read_text(encoding="utf-8").splitlines())
+                _print_result(
+                    client.blueprint(args.mode, args.x, args.y, args.z, rows, command=args.command, dry_run=args.dry_run),
+                    True,
+                )
+            elif args.cmd == "set-farm":
+                crops: dict[str, str] = {}
+                if args.all_seasons:
+                    crops = {s: args.all_seasons for s in ("spring", "summer", "autumn", "winter")}
+                for s in ("spring", "summer", "autumn", "winter"):
+                    val = getattr(args, s)
+                    if val is not None:
+                        crops[s] = val
+                _print_result(client.set_farm(args.building_id, crops, exclude_autofarm=args.exclude_autofarm), True)
+            elif args.cmd == "deconstruct":
+                _print_result(client.deconstruct(args.building_id), True)
+            elif args.cmd == "stockpile":
+                _print_result(
+                    client.stockpile(
+                        args.preset, args.x1, args.y1, args.z, args.x2, args.y2,
+                        name=args.name, max_barrels=args.barrels, max_bins=args.bins, max_wheelbarrows=args.wheelbarrows,
+                    ),
+                    True,
+                )
+            elif args.cmd == "stockpile-config":
+                _print_result(
+                    client.stockpile_config(
+                        args.building_id,
+                        name=args.name, max_barrels=args.barrels, max_bins=args.bins, max_wheelbarrows=args.wheelbarrows,
+                    ),
+                    True,
+                )
+            elif args.cmd == "zone":
+                loc: dict[str, Any] | None = None
+                if args.location:
+                    loc = {"type": args.location}
+                    if args.allow:
+                        loc["allow"] = args.allow
+                    if args.profession:
+                        loc["profession"] = args.profession
+                _print_result(client.zone(args.kind, args.x1, args.y1, args.z, args.x2, args.y2, name=args.name, location=loc), True)
+            elif args.cmd == "assign-pasture":
+                _print_result(client.assign_pasture(args.zone_id, filter_mode=args.filter, unit_ids=args.unit_id), True)
+            elif args.cmd == "order-add":
+                _print_result(
+                    client.order_add(
+                        args.job, args.amount,
+                        frequency=args.frequency, material=args.material,
+                        item_type=args.item_type, item_subtype=args.item_subtype, reaction=args.reaction,
+                    ),
+                    True,
+                )
+            elif args.cmd == "order-import":
+                _print_result(client.order_import(args.preset), True)
+            elif args.cmd == "order-cancel":
+                _print_result(client.order_cancel(args.order_id), True)
+            elif args.cmd == "work-detail":
+                _print_result(client.work_detail(args.action, name=args.name, unit_id=args.unit_id), True)
+            elif args.cmd == "workshop-job":
+                _print_result(
+                    client.workshop_job(args.workshop_id, args.job, count=args.count, repeat=args.repeat, do_now=args.do_now),
+                    True,
+                )
+            elif args.cmd == "appoint-noble":
+                uid: int | str = args.unit_id
+                if uid != "best":
+                    uid = int(uid)
+                _print_result(client.appoint_noble(args.role, unit_id=uid), True)
+            elif args.cmd == "pull-lever":
+                _print_result(client.pull_lever(args.lever_id, urgent=not args.normal_priority), True)
+            elif args.cmd == "link-lever":
+                _print_result(client.link_lever(args.lever_id, args.target_id, urgent=args.urgent), True)
+            elif args.cmd == "automation":
+                if args.preset:
+                    _print_result(client.automation(preset=args.preset), True)
+                elif args.plugin and (args.enable or args.disable):
+                    _print_result(client.automation(plugin=args.plugin, enable=args.enable), True)
+                else:
+                    parser.error("automation requires --preset OR (--plugin with --enable/--disable)")
+            elif args.cmd == "burrow-box":
+                _print_result(client.burrow_box(args.name, args.x1, args.y1, args.z1, args.x2, args.y2, args.z2, mode=args.mode), True)
+            elif args.cmd == "civ-alert":
+                _print_result(client.civ_alert(args.action, burrow_name=args.burrow), True)
+            elif args.cmd == "squad-create":
+                _print_result(client.squad_create(args.name, args.leader_unit_id), True)
+            elif args.cmd == "squad-assign":
+                _print_result(client.squad_assign(args.squad_id, args.unit_id, action="remove" if args.remove else "add"), True)
+            elif args.cmd == "squad-order":
+                pos = {"x": args.x, "y": args.y, "z": args.z} if args.x is not None else None
+                _print_result(client.squad_order(args.squad_id, args.order, pos=pos, target_unit_ids=args.target), True)
+            elif args.cmd == "lua":
+                _print_result(client.lua(args.code), True)
+            elif args.cmd == "cmd":
+                _print_result(client.cmd(args.dfhack_cmd, args.dfhack_args), True)
+    except DFAgentError as exc:
+        err_payload = {"ok": False, "error_code": exc.code, "error": exc.message, "details": exc.details}
+        print(json.dumps(err_payload, indent=2, ensure_ascii=False), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

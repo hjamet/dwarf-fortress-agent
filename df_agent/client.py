@@ -1,0 +1,449 @@
+"""Typed high-level Python client over DFHackRPC + df_agent_bridge.lua."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .rpc import DFHackRPC
+
+
+class DFAgentClient:
+    """High-level interface to observe and command a live Dwarf Fortress session."""
+
+    def __init__(
+        self,
+        host: str | None = None,
+        port: int | None = None,
+        timeout: float = 15.0,
+    ) -> None:
+        self.rpc = DFHackRPC(host=host, port=port, timeout=timeout)
+
+    def __enter__(self) -> "DFAgentClient":
+        self.rpc.connect()
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.rpc.close()
+
+    def close(self) -> None:
+        self.rpc.close()
+
+    def call(self, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.rpc.call_bridge(action, params)
+
+    # --- Observation (strict fair-play fog-of-war enforced unconditionally) ---
+    def status(self) -> dict[str, Any]:
+        return self.call("status", {})
+
+    def feed(
+        self,
+        since_id: int = -1,
+        limit: int = 50,
+        include_combat: bool = True,
+        include_cancellations: bool = True,
+    ) -> dict[str, Any]:
+        return self.call(
+            "feed",
+            {
+                "since_id": since_id,
+                "limit": limit,
+                "include_combat": include_combat,
+                "include_cancellations": include_cancellations,
+            },
+        )
+
+    def alerts(self) -> dict[str, Any]:
+        return self.call("alerts", {})
+
+    def units(self, group: str = "citizens") -> dict[str, Any]:
+        return self.call("units", {"group": group})
+
+    def unit_detail(self, unit_id: int) -> dict[str, Any]:
+        return self.call("unit_detail", {"unit_id": unit_id})
+
+    def threats(self) -> dict[str, Any]:
+        return self.call("threats", {})
+
+    def moods(self) -> dict[str, Any]:
+        return self.call("moods", {})
+
+    def stocks(self) -> dict[str, Any]:
+        return self.call("stocks", {})
+
+    def fort(self) -> dict[str, Any]:
+        return self.call("fort", {})
+
+    def map_overview(self) -> dict[str, Any]:
+        return self.call("map_overview", {})
+
+    def geology(
+        self,
+        x: int | None = None,
+        y: int | None = None,
+        z: int | None = None,
+        radius: int = 16,
+        z_span: int = 20,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"radius": radius, "z_span": z_span}
+        if x is not None:
+            p["x"] = x
+        if y is not None:
+            p["y"] = y
+        if z is not None:
+            p["z"] = z
+        return self.call("geology", p)
+
+    def slice(
+        self,
+        z: int,
+        *,
+        cx: int | None = None,
+        cy: int | None = None,
+        w: int = 50,
+        h: int = 30,
+        x1: int | None = None,
+        y1: int | None = None,
+        x2: int | None = None,
+        y2: int | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"z": z}
+        if x1 is not None and y1 is not None:
+            p.update({"x1": x1, "y1": y1})
+            if x2 is not None:
+                p["x2"] = x2
+            if y2 is not None:
+                p["y2"] = y2
+        else:
+            p.update({"w": w, "h": h})
+            if cx is not None:
+                p["cx"] = cx
+            if cy is not None:
+                p["cy"] = cy
+        return self.call("slice", p)
+
+    def pathable(self, x1: int, y1: int, z1: int, x2: int, y2: int, z2: int) -> dict[str, Any]:
+        return self.call(
+            "pathable",
+            {"from": {"x": x1, "y": y1, "z": z1}, "to": {"x": x2, "y": y2, "z": z2}},
+        )
+
+    # --- Simulation & Spectator ---
+    def pause(self) -> dict[str, Any]:
+        return self.call("pause", {})
+
+    def unpause(self) -> dict[str, Any]:
+        return self.call("unpause", {})
+
+    def run_ticks(self, ticks: int) -> dict[str, Any]:
+        return self.call("run_ticks", {"ticks": ticks})
+
+    def camera(self, x: int, y: int, z: int, highlight: bool = False) -> dict[str, Any]:
+        return self.call("camera", {"x": x, "y": y, "z": z, "highlight": highlight})
+
+    def follow(self, unit_id: int | None = None, off: bool = False) -> dict[str, Any]:
+        return self.call("follow", {"unit_id": unit_id, "off": off})
+
+    def spectate(self, enable: bool, auto_unpause: bool | None = None) -> dict[str, Any]:
+        p: dict[str, Any] = {"enable": enable}
+        if auto_unpause is not None:
+            p["auto_unpause"] = auto_unpause
+        return self.call("spectate", p)
+
+    def setfps(self, fps: int) -> dict[str, Any]:
+        return self.call("setfps", {"fps": fps})
+
+    def save(self) -> dict[str, Any]:
+        return self.call("save", {})
+
+    # --- Digging & Construction ---
+    def dig(
+        self,
+        mode: str,
+        x1: int,
+        y1: int,
+        z1: int,
+        x2: int,
+        y2: int,
+        z2: int,
+        *,
+        priority: int = 4,
+        warm: bool = False,
+        damp: bool = False,
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        return self.call(
+            "dig",
+            {
+                "mode": mode,
+                "x1": x1,
+                "y1": y1,
+                "z1": z1,
+                "x2": x2,
+                "y2": y2,
+                "z2": z2,
+                "priority": priority,
+                "warm": warm,
+                "damp": damp,
+                "dry_run": dry_run,
+            },
+        )
+
+    def cancel_dig(self, x1: int, y1: int, z1: int, x2: int, y2: int, z2: int) -> dict[str, Any]:
+        return self.call("cancel_dig", {"x1": x1, "y1": y1, "z1": z1, "x2": x2, "y2": y2, "z2": z2})
+
+    def build(
+        self,
+        kind: str,
+        x: int,
+        y: int,
+        z: int,
+        *,
+        w: int | None = None,
+        h: int | None = None,
+        do_now: bool = False,
+        auto_order: bool = False,
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {
+            "kind": kind,
+            "x": x,
+            "y": y,
+            "z": z,
+            "do_now": do_now,
+            "auto_order": auto_order,
+            "dry_run": dry_run,
+        }
+        if w is not None:
+            p["w"] = w
+        if h is not None:
+            p["h"] = h
+        return self.call("build", p)
+
+    def blueprint(
+        self,
+        mode: str,
+        x: int,
+        y: int,
+        z: int,
+        rows: list[str],
+        *,
+        command: str = "run",
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        return self.call(
+            "blueprint",
+            {"mode": mode, "x": x, "y": y, "z": z, "rows": rows, "command": command, "dry_run": dry_run},
+        )
+
+    def set_farm(self, building_id: int, crops: dict[str, str], exclude_autofarm: bool = False) -> dict[str, Any]:
+        return self.call(
+            "set_farm",
+            {"building_id": building_id, "crops": crops, "exclude_autofarm": exclude_autofarm},
+        )
+
+    def deconstruct(self, building_id: int) -> dict[str, Any]:
+        return self.call("deconstruct", {"building_id": building_id})
+
+    # --- Stockpiles & Zones ---
+    def stockpile(
+        self,
+        preset: str,
+        x1: int,
+        y1: int,
+        z1: int,
+        x2: int,
+        y2: int,
+        *,
+        name: str | None = None,
+        max_barrels: int | None = None,
+        max_bins: int | None = None,
+        max_wheelbarrows: int | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"preset": preset, "x1": x1, "y1": y1, "z1": z1, "x2": x2, "y2": y2, "z2": z1}
+        if name is not None:
+            p["name"] = name
+        if max_barrels is not None:
+            p["max_barrels"] = max_barrels
+        if max_bins is not None:
+            p["max_bins"] = max_bins
+        if max_wheelbarrows is not None:
+            p["max_wheelbarrows"] = max_wheelbarrows
+        return self.call("stockpile", p)
+
+    def stockpile_config(
+        self,
+        building_id: int,
+        *,
+        name: str | None = None,
+        max_barrels: int | None = None,
+        max_bins: int | None = None,
+        max_wheelbarrows: int | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"building_id": building_id}
+        if name is not None:
+            p["name"] = name
+        if max_barrels is not None:
+            p["max_barrels"] = max_barrels
+        if max_bins is not None:
+            p["max_bins"] = max_bins
+        if max_wheelbarrows is not None:
+            p["max_wheelbarrows"] = max_wheelbarrows
+        return self.call("stockpile_config", p)
+
+    def zone(
+        self,
+        kind: str,
+        x1: int,
+        y1: int,
+        z1: int,
+        x2: int,
+        y2: int,
+        *,
+        name: str | None = None,
+        location: dict[str, Any] | str | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"kind": kind, "x1": x1, "y1": y1, "z1": z1, "x2": x2, "y2": y2, "z2": z1}
+        if name is not None:
+            p["name"] = name
+        if location is not None:
+            p["location"] = location
+        return self.call("zone", p)
+
+    def assign_pasture(
+        self,
+        zone_id: int,
+        *,
+        filter_mode: str = "all_grazers",
+        unit_ids: list[int] | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"zone_id": zone_id}
+        if unit_ids is not None:
+            p["unit_ids"] = unit_ids
+        else:
+            p["filter"] = filter_mode
+        return self.call("assign_pasture", p)
+
+    # --- Management & Military ---
+    def order_add(
+        self,
+        job: str,
+        amount: int = 5,
+        *,
+        frequency: str = "OneTime",
+        material: str | None = None,
+        item_type: str | None = None,
+        item_subtype: str | None = None,
+        reaction: str | None = None,
+        item_conditions: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"job": job, "amount": amount, "frequency": frequency}
+        if material:
+            p["material"] = material
+        if item_type:
+            p["item_type"] = item_type
+        if item_subtype:
+            p["item_subtype"] = item_subtype
+        if reaction:
+            p["reaction"] = reaction
+        if item_conditions:
+            p["item_conditions"] = item_conditions
+        return self.call("order_add", p)
+
+    def order_import(self, preset: str) -> dict[str, Any]:
+        return self.call("order_import", {"preset": preset})
+
+    def order_cancel(self, order_id: int) -> dict[str, Any]:
+        return self.call("order_cancel", {"order_id": order_id})
+
+    def work_detail(self, action: str = "list", name: str | None = None, unit_id: int | None = None) -> dict[str, Any]:
+        p: dict[str, Any] = {"action": action}
+        if name is not None:
+            p["name"] = name
+        if unit_id is not None:
+            p["unit_id"] = unit_id
+        return self.call("work_detail", p)
+
+    def workshop_job(
+        self,
+        workshop_id: int,
+        job: str,
+        *,
+        count: int = 1,
+        repeat: bool = False,
+        do_now: bool = False,
+    ) -> dict[str, Any]:
+        return self.call(
+            "workshop_job",
+            {"workshop_id": workshop_id, "job": job, "count": count, "repeat": repeat, "do_now": do_now},
+        )
+
+    def appoint_noble(self, role: str, unit_id: int | str = "best") -> dict[str, Any]:
+        return self.call("appoint_noble", {"role": role, "unit_id": unit_id})
+
+    def pull_lever(self, lever_id: int, urgent: bool = True) -> dict[str, Any]:
+        return self.call("pull_lever", {"lever_id": lever_id, "urgent": urgent})
+
+    def link_lever(self, lever_id: int, target_id: int, urgent: bool = False) -> dict[str, Any]:
+        return self.call("link_lever", {"lever_id": lever_id, "target_id": target_id, "urgent": urgent})
+
+    def automation(self, *, preset: str | None = None, plugin: str | None = None, enable: bool | None = None) -> dict[str, Any]:
+        p: dict[str, Any] = {}
+        if preset:
+            p["preset"] = preset
+        else:
+            p["plugin"] = plugin
+            p["enable"] = enable
+        return self.call("automation", p)
+
+    def burrow_box(
+        self,
+        name: str,
+        x1: int,
+        y1: int,
+        z1: int,
+        x2: int,
+        y2: int,
+        z2: int,
+        mode: str = "add",
+    ) -> dict[str, Any]:
+        return self.call(
+            "burrow_box",
+            {"name": name, "x1": x1, "y1": y1, "z1": z1, "x2": x2, "y2": y2, "z2": z2, "mode": mode},
+        )
+
+    def civ_alert(self, action: str, burrow_name: str | None = None) -> dict[str, Any]:
+        p: dict[str, Any] = {"action": action}
+        if burrow_name:
+            p["burrow_name"] = burrow_name
+        return self.call("civ_alert", p)
+
+    def squad_create(self, name: str, leader_unit_id: int) -> dict[str, Any]:
+        return self.call("squad_create", {"name": name, "leader_unit_id": leader_unit_id})
+
+    def squad_assign(self, squad_id: int, unit_id: int, action: str = "add") -> dict[str, Any]:
+        return self.call("squad_assign", {"squad_id": squad_id, "unit_id": unit_id, "action": action})
+
+    def squad_order(
+        self,
+        squad_id: int,
+        order: str,
+        *,
+        pos: dict[str, int] | None = None,
+        target_unit_ids: list[int] | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"squad_id": squad_id, "order": order}
+        if pos:
+            p["pos"] = pos
+        if target_unit_ids:
+            p["target_unit_ids"] = target_unit_ids
+        return self.call("squad_order", p)
+
+    # --- Raw escape hatches ---
+    def lua(self, code: str) -> dict[str, Any]:
+        return self.call("lua", {"code": code})
+
+    def cmd(self, command: str, args: list[str] | None = None) -> dict[str, Any]:
+        return self.call("cmd", {"command": command, "args": args or []})
+
+    def reload(self) -> dict[str, Any]:
+        return self.call("reload", {})

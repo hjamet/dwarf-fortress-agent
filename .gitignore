@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+state/
+backups/
+docs/ENV_REPORT.md
+*.log
+.DS_Store

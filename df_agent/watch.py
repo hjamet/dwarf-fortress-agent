@@ -13,8 +13,9 @@ from .client import DFAgentClient
 from .journal import STATE_DIR, _utc_now, append_journal, fortress_key, is_chronicle_due, load_cursor, save_cursor
 from .rpc import DFAgentError
 
-# DF calendar physics: 1 dwarven month = 28 days * 1200 ticks/day = 33,600 ticks.
+# DF calendar physics: 1 dwarven month = 28 days * 1200 ticks/day = 33,600 ticks (12 months/year).
 TICKS_PER_DF_MONTH = 28 * 1200
+TICKS_PER_DF_YEAR = 12 * TICKS_PER_DF_MONTH
 
 CRITICAL_CATEGORIES = {
     "death",
@@ -337,7 +338,7 @@ def run_watch_loop(
     return {
         "stop_reason": stop_reason,
         "elapsed_seconds": round(time.monotonic() - t_start, 2),
-        "ticks_advanced": end_tick - start_tick,
+        "ticks_advanced": (end_year - start_ym[0]) * TICKS_PER_DF_YEAR + (end_tick - start_tick),
         "start_tick": start_tick,
         "end_tick": end_tick,
         "date": {
@@ -567,7 +568,7 @@ def run_wait_loop(
     return {
         "wake_reason": wake_reason,
         "elapsed_seconds": round(time.monotonic() - t_start, 2),
-        "ticks_advanced": end_tick - start_tick,
+        "ticks_advanced": (end_year - start_ym[0]) * TICKS_PER_DF_YEAR + (end_tick - start_tick),
         "fort": d_end.get("site_name_en") or d_end.get("site_name") or "",
         "save_folder": d_end.get("save_folder", ""),
         "fps_cap": fps_cap,

@@ -274,7 +274,10 @@ local function extract_salient_values(pers)
 end
 
 local function extract_memories(pers)
-    local core_list = {}
+    local core_list, long_list = {}, {}
+    if not pers or not pers.memories then
+        return core_list, long_list
+    end
     for _, cm in ipairs(pers.memories.core_memories) do
         local m = cm.memory
         local entry = {
@@ -296,7 +299,6 @@ local function extract_memories(pers)
         table.insert(core_list, entry)
     end
 
-    local long_list = {}
     for i = #pers.memories.longterm - 1, math.max(0, #pers.memories.longterm - 6), -1 do
         local m = pers.memories.longterm[i]
         table.insert(long_list, {

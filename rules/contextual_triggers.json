@@ -101,7 +101,7 @@
     "when": {
       "invaders_gt": 0
     },
-    "rule": "Envahisseurs détectés (Leçon #52) : analyser threats (FLIER/TRAPAVOID/archers), sonner civ-alert sound, stationner les escouades à l'intérieur si infériorité numérique, vérifier que le levier du pont-levis et son accès sont DANS le terrier Refuge Souterrain, actionner pull-lever dès que les civils sont à l'abri, et confirmer pathable==false."
+    "rule": "Envahisseurs détectés (Leçons #52/#53) : analyser threats (FLIER/TRAPAVOID/archers), sonner civ-alert sound, stationner les escouades à l'intérieur si infériorité numérique, vérifier que le levier est DANS Refuge Souterrain, relever le pont-levis, ET si le châtelet n'a pas de toit z+1 complet, murer le puits d'entrée par l'intérieur (après évacuation du puits et dérivation intérieure) pour bloquer les grimpeurs."
   },
   {
     "id": "hostiles_present_watch",

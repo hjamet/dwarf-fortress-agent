@@ -118,7 +118,7 @@
     "when": {
       "ghosts_gt": 0
     },
-    "rule": "Fantôme actif (Leçon #46) : en DF v53, une zone Tomb unique couvrant plusieurs cercueils est appropriée par le premier défunt, bloquant tous les autres cercueils ! Créer 1 zone tomb 1x1 individuelle par cercueil, activer autoslab, commander une stèle brute (order-add slab) et poser la stèle gravée dans la crypte pour apaiser immédiatement le fantôme."
+    "rule": "Fantôme actif (Leçons #46/#50) : en DF v53, créer 1 zone tomb 1x1 individuelle par cercueil, commander une stèle gravée et la poser explicitement par son item_id (engraving_type ~= -1) via constructBuilding(Slab) car buildingplan (~s) peut sinon choisir une stèle vierge plus proche."
   },
   {
     "id": "stranded_dwarf_rescue",

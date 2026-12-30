@@ -101,7 +101,7 @@
     "when": {
       "invaders_gt": 0
     },
-    "rule": "Envahisseurs détectés : passer en analyse tactique (`df_cli.py threats`), sonner l'alerte civile (`civ-alert sound`), actionner le levier du pont-levis (`pull-lever`) une fois les civils à l'abri, et coordonner les escouades (`squad-order`) avec ralenti combat automatique."
+    "rule": "Envahisseurs détectés (Leçon #52) : analyser threats (FLIER/TRAPAVOID/archers), sonner civ-alert sound, stationner les escouades à l'intérieur si infériorité numérique, vérifier que le levier du pont-levis et son accès sont DANS le terrier Refuge Souterrain, actionner pull-lever dès que les civils sont à l'abri, et confirmer pathable==false."
   },
   {
     "id": "hostiles_present_watch",

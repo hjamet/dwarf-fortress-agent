@@ -114,6 +114,7 @@ local handlers = {
     spectate = {fn = mods.act_sim.spectate, require_fort = true},
     setfps = {fn = mods.act_sim.setfps, require_fort = false},
     save = {fn = mods.act_sim.save, require_fort = true},
+    pause_alerts = {fn = mods.act_sim.pause_alerts, require_fort = false},
 
     -- Digging, Blueprints & Construction
     dig = {fn = mods.act_build.dig, require_fort = true},

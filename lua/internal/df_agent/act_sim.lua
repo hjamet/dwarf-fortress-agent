@@ -141,3 +141,76 @@ function save(params)
         output = util.utf8(out or ''),
     }
 end
+
+-- Strictly important, non-spammy fortress alerts that should trigger DF's native tick-0 auto-pause
+-- (100% equivalent to checking "Pause on alert" in vanilla Settings -> Announcements; benign
+-- chatter such as masterpieces, weather, births, cancellations, and wildlife combat stay unpaused).
+local IMPORTANT_PAUSE_ANNOUNCEMENTS = {
+    'AMBUSH_DEFENDER', 'AMBUSH_RESIDENT', 'AMBUSH_THIEF',
+    'AMBUSH_THIEF_SUPPORT_SKULKING', 'AMBUSH_THIEF_SUPPORT_NATURE',
+    'AMBUSH_THIEF_SUPPORT', 'AMBUSH_MISCHIEVOUS', 'AMBUSH_SNATCHER',
+    'AMBUSH_SNATCHER_SUPPORT', 'AMBUSH_AMBUSHER_NATURE', 'AMBUSH_AMBUSHER',
+    'AMBUSH_INJURED', 'AMBUSH_OTHER', 'AMBUSH_INCAPACITATED', 'BEAST_AMBUSH',
+    'STRANGE_MOOD', 'BERSERK_CITIZEN', 'CITIZEN_LOST_TO_STRESS', 'POSSESSED_TANTRUM',
+    'CITIZEN_DEATH', 'CITIZEN_SNATCHED', 'CITIZEN_MISSING',
+    'CAVE_COLLAPSE', 'GHOST_ATTACK', 'BUILDING_TOPPLED_BY_GHOST', 'FOOD_WARNING',
+    'CARAVAN_ARRIVAL', 'MERCHANTS_NEED_DEPOT', 'MERCHANT_WAGONS_BYPASSED',
+    'DIPLOMAT_ARRIVAL', 'LIAISON_ARRIVAL', 'TRADE_DIPLOMAT_ARRIVAL',
+    'D_MIGRANTS_ARRIVAL', 'MIGRANT_ARRIVAL',
+}
+
+local saved_default_pause_flags = nil
+
+function pause_alerts(params)
+    local preset = tostring(params.preset or 'status'):lower()
+    if preset ~= 'status' and preset ~= 'important' and preset ~= 'default' then
+        util.fail('INVALID_ARG', 'pause_alerts preset must be one of: status, important, default')
+    end
+
+    local aflags = df.global.d_init.announcements.flags
+    if preset == 'important' then
+        if not saved_default_pause_flags then
+            saved_default_pause_flags = {}
+            for _, name in ipairs(IMPORTANT_PAUSE_ANNOUNCEMENTS) do
+                local idx = df.announcement_type[name]
+                if idx and idx >= 0 and idx < #aflags then
+                    saved_default_pause_flags[idx] = not not aflags[idx].PAUSE
+                end
+            end
+        end
+        for _, name in ipairs(IMPORTANT_PAUSE_ANNOUNCEMENTS) do
+            local idx = df.announcement_type[name]
+            if idx and idx >= 0 and idx < #aflags then
+                aflags[idx].PAUSE = true
+            end
+        end
+        -- Preserve native DF auto-pauses even when DFHack spectate is active
+        dfhack.run_command_silent('spectate', 'set', 'auto-unpause', 'false')
+    elseif preset == 'default' then
+        for _, name in ipairs(IMPORTANT_PAUSE_ANNOUNCEMENTS) do
+            local idx = df.announcement_type[name]
+            if idx and idx >= 0 and idx < #aflags then
+                if saved_default_pause_flags and saved_default_pause_flags[idx] ~= nil then
+                    aflags[idx].PAUSE = saved_default_pause_flags[idx]
+                else
+                    aflags[idx].PAUSE = false
+                end
+            end
+        end
+    end
+
+    local pause_enabled, mega_enabled = {}, {}
+    for i = 0, #aflags - 1 do
+        local fl = aflags[i]
+        local nm = df.announcement_type[i] or tostring(i)
+        if fl.PAUSE then table.insert(pause_enabled, nm) end
+        if fl.DO_MEGA then table.insert(mega_enabled, nm) end
+    end
+    return {
+        preset = preset,
+        pause_count = #pause_enabled,
+        do_mega_count = #mega_enabled,
+        pause_enabled = util.arr(pause_enabled),
+        do_mega_enabled = util.arr(mega_enabled),
+    }
+end

@@ -155,6 +155,9 @@ class DFAgentClient:
     def save(self) -> dict[str, Any]:
         return self.call("save", {})
 
+    def pause_alerts(self, preset: str = "status") -> dict[str, Any]:
+        return self.call("pause_alerts", {"preset": preset})
+
     # --- Digging & Construction ---
     def dig(
         self,

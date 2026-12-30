@@ -30,7 +30,7 @@ from df_agent.journal import (
 )
 from df_agent.launcher import backup_saves, launch_df
 from df_agent.rpc import DFAgentError
-from df_agent.watch import run_watch_loop
+from df_agent.watch import run_wait_loop, run_watch_loop
 
 
 def _print_result(env: dict[str, Any], as_json: bool, formatter: Any = None) -> None:
@@ -135,6 +135,25 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--no-month-autosave", action="store_true", help="Do not trigger quicksave automatically on DF month change")
     sp.add_argument("--spectate", action="store_true")
     sp.add_argument("--combat-fps", type=int, default=20)
+
+    sp = sub.add_parser(
+        "wait",
+        help="Block passively until important DF news arrives (native pause/popup, new crisis, caravan/migrants, or DF month rollover)",
+    )
+    sp.add_argument("--spectate", action="store_true", help="Enable DFHack spectate with auto-unpause=false")
+    sp.add_argument("--no-unpause", action="store_true", help="Do not unpause DF on entry")
+    sp.add_argument("--no-pause-on-alert", action="store_true", help="Do not actively pause DF when alerts are detected")
+    sp.add_argument("--no-configure-alerts", action="store_true", help="Do not enable native DF auto-pause on important alerts on entry")
+    sp.add_argument("--no-month", action="store_true", help="Do not wake on DF in-game month rollover")
+    sp.add_argument("--no-month-autosave", action="store_true", help="Do not trigger quicksave automatically on DF month change")
+    sp.add_argument("--pause-on-month", action="store_true", help="Pause DF on month rollover (default leaves fort running)")
+    sp.add_argument("--no-cursor", action="store_true", help="Do not persist feed cursor or journal updates (read-only watch)")
+    sp.add_argument("--poll", type=float, default=1.0, help="Local RPC check interval in seconds (default 1.0)")
+    sp.add_argument("--max-seconds", type=float, default=None, help="Optional wall-clock ceiling in seconds (default: unbounded until event/month)")
+    sp.add_argument("--combat-fps", type=int, default=20)
+
+    sp = sub.add_parser("pause-alerts", help="Inspect or configure native DF auto-pause on important announcements (keeps benign announcements unpaused)")
+    sp.add_argument("--preset", default="status", choices=["status", "important", "default"])
 
     sp = sub.add_parser("chronicle-mark", help="Mark the current DF in-game (year, month) as saved & chronicled in Obsidian")
     sp.add_argument("--save", action="store_true", help="Also trigger a DF quicksave before marking")
@@ -496,6 +515,24 @@ def main(argv: list[str] | None = None) -> int:
                     auto_save_on_month=not args.no_month_autosave,
                 )
                 print(json.dumps(res, indent=2, ensure_ascii=False))
+            elif args.cmd == "wait":
+                res = run_wait_loop(
+                    client,
+                    poll_interval=args.poll,
+                    max_seconds=args.max_seconds,
+                    unpause_on_start=not args.no_unpause,
+                    pause_on_alert=not args.no_pause_on_alert,
+                    configure_alerts=not args.no_configure_alerts,
+                    enable_spectate=args.spectate,
+                    combat_fps=args.combat_fps,
+                    wake_on_month=not args.no_month,
+                    auto_save_on_month=not args.no_month_autosave,
+                    pause_on_month=args.pause_on_month,
+                    update_cursor=not args.no_cursor,
+                )
+                _print_result(res, args.as_json, formatters.format_wait)
+            elif args.cmd == "pause-alerts":
+                _print_result(client.pause_alerts(preset=args.preset), True)
             elif args.cmd == "chronicle-mark":
                 if args.save:
                     client.save()

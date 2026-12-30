@@ -218,3 +218,58 @@ def format_slice(env: dict[str, Any]) -> str:
     for i, row in enumerate(d["rows"]):
         lines.append(f"{b['y1'] + i:3d} | {row}")
     return "\n".join(lines)
+
+
+def format_wait(res: dict[str, Any]) -> str:
+    state = "PAUSED" if res.get("paused") else "RUNNING"
+    lines = [
+        f"WAKEUP: {res.get('wake_reason')} | elapsed={res.get('elapsed_seconds')}s | "
+        f"ticks=+{res.get('ticks_advanced', 0)} | {state}"
+    ]
+    dt = res.get("date")
+    if dt:
+        lines.append(
+            f"Fort: {res.get('fort') or '(unnamed)'} [{res.get('save_folder')}] | "
+            f"Year {dt.get('year')} {dt.get('season')} M{dt.get('month')}/D{dt.get('day')} | "
+            f"FPS cap {res.get('fps_cap')}"
+        )
+    if res.get("triggers"):
+        lines.append("Triggers: " + " | ".join(str(t) for t in res["triggers"][:8]))
+    if res.get("popups"):
+        lines.append("Popups: " + " | ".join(str(p) for p in res["popups"]))
+    k = res.get("kpis") or {}
+    if k:
+        lines.append(
+            f"KPIs: {k.get('citizens')} citizens ({k.get('adults')} adults, {k.get('idle_adults')} idle) | "
+            f"drink={k.get('drinks')} food={k.get('food')} wood={k.get('wood')}"
+        )
+    a = res.get("alerts") or {}
+    alert_bits = []
+    if a.get("invaders_count"):
+        alert_bits.append(f"INVADERS={a['invaders_count']}")
+    if a.get("hostiles_count"):
+        alert_bits.append(f"hostiles={a['hostiles_count']}")
+    if a.get("starving"):
+        alert_bits.append(f"starving={len(a['starving'])}")
+    if a.get("dehydrated"):
+        alert_bits.append(f"dehydrated={len(a['dehydrated'])}")
+    if a.get("injured"):
+        alert_bits.append(f"injured={len(a['injured'])}")
+    if a.get("moody"):
+        alert_bits.append(f"moody={len(a['moody'])}")
+    if a.get("ghosts"):
+        alert_bits.append(f"ghosts={len(a['ghosts'])}")
+    if a.get("stranded_groups"):
+        alert_bits.append(f"stranded_groups={a['stranded_groups']}")
+    if a.get("traders_present"):
+        alert_bits.append(f"traders={a['traders_present']}")
+    lines.append("Alerts: " + (" | ".join(alert_bits) if alert_bits else "none"))
+    if res.get("chronicle_reminder"):
+        lines.append(f"Chronicle Reminder: {res['chronicle_reminder']}")
+    shown = res.get("important_events") or res.get("recent_events") or []
+    if shown:
+        lines.append(f"Events ({res.get('events_count', len(shown))} new, showing {len(shown)}):")
+        for it in shown[:10]:
+            pos = f" @({it['pos']['x']},{it['pos']['y']},{it['pos']['z']})" if it.get("pos") else ""
+            lines.append(f"  #{it['id']} [{it['category']}] {it['text']}{pos}")
+    return "\n".join(lines)

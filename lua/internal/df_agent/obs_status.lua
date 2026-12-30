@@ -16,20 +16,51 @@ local WEATHER_NAMES = {
 local function classify_announcement(atype_name, text)
     local n = tostring(atype_name or ''):upper()
     local low = tostring(text or ''):lower()
-    if n:find('DEATH') or low:find('has been found dead') or low:find('struck down') or low:find('starved to death') or low:find('dehydration') then
+    if n == 'PET_DEATH' or n == 'PET_MISSING' then
+        return 'pet_death'
+    end
+    if n == 'CITIZEN_DEATH' or n == 'CITIZEN_MISSING' or n == 'ADV_CREATURE_DEATH' or
+       low:find('has been found dead') or low:find('struck down') or
+       low:find('starved to death') or low:find('dehydration') then
         return 'death'
+    end
+    if n == 'BERSERK_CITIZEN' or n == 'CITIZEN_LOST_TO_STRESS' or n == 'POSSESSED_TANTRUM' or
+       n == 'CITIZEN_TANTRUM' or low:find('stark raving mad') or low:find('gone berserk') or
+       low:find('stricken by melancholy') or low:find('catatonic') then
+        return 'insanity'
+    end
+    if n == 'CAVE_COLLAPSE' or low:find('has collapsed') then
+        return 'disaster'
+    end
+    if n:find('GHOST') or low:find('risen and is acting out') then
+        return 'ghost'
+    end
+    if n == 'FOOD_WARNING' then
+        return 'shortage'
     end
     if n:find('COMBAT') or n:find('STRIKE') or n:find('DODGE') or n:find('BLOCK') or n:find('PARRY') or n:find('CANCEL_FIGHT') then
         return 'combat'
     end
-    if n:find('MEGABEAST') or n:find('FORGOTTEN') or n:find('TITAN') or low:find('forgotten beast') or low:find('has come! a') then
+    if n:find('MEGABEAST') or n:find('WEREBEAST') or n:find('FORGOTTEN') or n:find('TITAN') or n == 'DEITY_CURSE' or
+       low:find('forgotten beast') or low:find('has come! a') then
         return 'megabeast'
     end
-    if n:find('SIEGE') or n:find('AMBUSH') or n:find('INVAD') or n:find('THIEF') or n:find('SNATCHER') or low:find('vile force') or low:find('ambush') then
+    if n:find('SIEGE') or n:find('AMBUSH') or n:find('INVAD') or n:find('THIEF') or n:find('SNATCH') or
+       n == 'UNDEAD_ATTACK' or n == 'NIGHT_ATTACK_STARTS' or
+       low:find('vile force') or low:find('ambush') then
         return 'invasion'
     end
-    if n:find('MOOD') or n:find('ARTIFACT') or low:find('fey mood') or low:find('secretive mood') or low:find('possessed') or low:find('fell mood') or low:find('macabre') then
+    if n == 'MADE_ARTIFACT' or n == 'NAMED_ARTIFACT' then
+        return 'artifact'
+    end
+    if n:find('MOOD') or n == 'ARTIFACT_BEGUN' or
+       low:find('fey mood') or low:find('secretive mood') or low:find('possessed') or
+       low:find('fell mood') or low:find('macabre') then
         return 'mood'
+    end
+    if n == 'FEATURE_DISCOVERY' or n == 'STRUCK_DEEP_METAL' or n:find('ENDGAME_EVENT') or
+       low:find('discovered an expansive') or low:find('discovered a magma') then
+        return 'discovery'
     end
     if n:find('MIGRANT') or low:find('migrants have arrived') then
         return 'migrants'
@@ -37,7 +68,8 @@ local function classify_announcement(atype_name, text)
     if n:find('CARAVAN') or n:find('MERCHANT') or n:find('DIPLOMAT') or n:find('LIAISON') or low:find('caravan') or low:find('liaison') then
         return 'caravan'
     end
-    if n:find('NOBLE') or n:find('MANDATE') or n:find('MAYOR') or n:find('ELECTED') then
+    if n:find('NOBLE') or n:find('MANDATE') or n:find('MAYOR') or n:find('ELECTED') or
+       n:find('MONARCH') or n == 'MOUNTAINHOME' or n == 'FORT_POSITION_SUCCESSION' then
         return 'noble'
     end
     if n:find('CANCEL') or low:find('cancels ') then
@@ -271,6 +303,7 @@ function feed(params)
     local total = #reports
     local highest_id = (total > 0) and reports[total - 1].id or since_id
 
+    local aflags = df.global.d_init.announcements.flags
     local collected = {}
     for i = total - 1, 0, -1 do
         local r = reports[i]
@@ -282,6 +315,13 @@ function feed(params)
         if (not include_combat) and category == 'combat' then skip = true end
         if (not include_cancellations) and category == 'cancellation' then skip = true end
         if not skip then
+            local native_pause, native_mega, native_alert = false, false, false
+            if r.type >= 0 and r.type < #aflags then
+                local fl = aflags[r.type]
+                native_pause = not not fl.PAUSE
+                native_mega = not not fl.DO_MEGA
+                native_alert = not not fl.ALERT
+            end
             table.insert(collected, {
                 id = r.id,
                 type = atype_name,
@@ -293,6 +333,9 @@ function feed(params)
                 pos = (r.pos and r.pos.x >= 0) and {x = r.pos.x, y = r.pos.y, z = r.pos.z} or nil,
                 is_announcement = r.flags.announcement,
                 is_continuation = r.flags.continuation,
+                pause = native_pause,
+                do_mega = native_mega,
+                alert = native_alert,
             })
             if #collected >= limit then break end
         end

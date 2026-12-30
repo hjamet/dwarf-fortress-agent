@@ -118,7 +118,7 @@
     "when": {
       "ghosts_gt": 0
     },
-    "rule": "Fantôme actif : graver immédiatement une stèle commémorative (`slab` + gravure au Craftsdwarf) ou inhumer le défunt dans un cercueil de la crypte pour apaiser le fantôme avant toute attaque."
+    "rule": "Fantôme actif (Leçon #46) : en DF v53, une zone Tomb unique couvrant plusieurs cercueils est appropriée par le premier défunt, bloquant tous les autres cercueils ! Créer 1 zone tomb 1x1 individuelle par cercueil, activer autoslab, commander une stèle brute (order-add slab) et poser la stèle gravée dans la crypte pour apaiser immédiatement le fantôme."
   },
   {
     "id": "stranded_dwarf_rescue",

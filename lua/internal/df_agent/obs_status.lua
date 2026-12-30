@@ -65,7 +65,8 @@ local function classify_announcement(atype_name, text)
     if n:find('MIGRANT') or low:find('migrants have arrived') then
         return 'migrants'
     end
-    if n:find('CARAVAN') or n:find('MERCHANT') or n:find('DIPLOMAT') or n:find('LIAISON') or low:find('caravan') or low:find('liaison') then
+    if n:find('CARAVAN') or n:find('MERCHANT') or n:find('DIPLOMAT') or n:find('LIAISON') or
+       low:find('caravan') or low:find('liaison') or low:find('diplomat') then
         return 'caravan'
     end
     if n:find('NOBLE') or n:find('MANDATE') or n:find('MAYOR') or n:find('ELECTED') or
@@ -194,6 +195,41 @@ local function compute_alerts()
     }
 end
 
+local function current_fort_sig()
+    local folder = util.utf8(dfhack.world.ReadWorldFolder())
+    local site = dfhack.world.getCurrentSite()
+    return folder .. ':' .. tostring(site and site.id or -1)
+end
+
+local function ensure_repeat_state(reports)
+    local sig = current_fort_sig()
+    local total = #reports
+    local cy = df.global.cur_year
+    local ct = df.global.cur_year_tick
+    local st = _G.__df_agent_repeat_state
+    local stale = (not st)
+        or (st.sig ~= sig)
+        or (total < (st.last_total or 0))
+        or (cy < (st.last_year or 0))
+        or (cy == (st.last_year or 0) and ct < (st.last_tick or 0))
+    if stale then
+        local counts = {}
+        for i = 0, total - 1 do
+            local r = reports[i]
+            counts[r.id] = r.repeat_count
+        end
+        st = {
+            sig = sig,
+            last_total = total,
+            last_year = cy,
+            last_tick = ct,
+            counts = counts,
+        }
+        _G.__df_agent_repeat_state = st
+    end
+    return st
+end
+
 function status(params)
     local focus = dfhack.gui.getCurFocus(true) or {}
     local data = {
@@ -254,6 +290,7 @@ function status(params)
 
     local reports = df.global.world.status.reports
     local latest_report_id = (#reports > 0) and reports[#reports - 1].id or -1
+    ensure_repeat_state(reports)
 
     local active_popups = {}
     local popups = df.global.world.status.popups
@@ -298,53 +335,91 @@ function feed(params)
     local limit = util.opt_int(params, 'limit', 50)
     local include_combat = (params.include_combat == nil) and true or (not not params.include_combat)
     local include_cancellations = (params.include_cancellations == nil) and true or (not not params.include_cancellations)
+    local track_repeats = (params.track_repeats == nil) and (since_id >= 0) or (not not params.track_repeats)
 
     local reports = df.global.world.status.reports
     local total = #reports
     local highest_id = (total > 0) and reports[total - 1].id or since_id
 
     local aflags = df.global.d_init.announcements.flags
+    local function make_item(r, repeated, repeat_delta)
+        local atype_name = df.announcement_type[r.type] or tostring(r.type)
+        local text = util.utf8(r.text)
+        local category = classify_announcement(atype_name, text)
+        if (not include_combat) and category == 'combat' then return nil end
+        if (not include_cancellations) and category == 'cancellation' then return nil end
+        local native_pause, native_mega, native_alert = false, false, false
+        if r.type >= 0 and r.type < #aflags then
+            local fl = aflags[r.type]
+            native_pause = not not fl.PAUSE
+            native_mega = not not fl.DO_MEGA
+            native_alert = not not fl.ALERT
+        end
+        return {
+            id = r.id,
+            type = atype_name,
+            category = category,
+            text = text,
+            year = repeated and df.global.cur_year or r.year,
+            time = repeated and df.global.cur_year_tick or r.time,
+            repeat_count = r.repeat_count,
+            repeated = repeated or false,
+            repeat_delta = repeat_delta or 0,
+            pos = (r.pos and r.pos.x >= 0) and {x = r.pos.x, y = r.pos.y, z = r.pos.z} or nil,
+            is_announcement = r.flags.announcement,
+            is_continuation = r.flags.continuation,
+            pause = native_pause,
+            do_mega = native_mega,
+            alert = native_alert,
+        }
+    end
+
+    local rep_state = track_repeats and ensure_repeat_state(reports) or nil
+
     local collected = {}
     for i = total - 1, 0, -1 do
         local r = reports[i]
         if r.id <= since_id then break end
-        local atype_name = df.announcement_type[r.type] or tostring(r.type)
-        local text = util.utf8(r.text)
-        local category = classify_announcement(atype_name, text)
-        local skip = false
-        if (not include_combat) and category == 'combat' then skip = true end
-        if (not include_cancellations) and category == 'cancellation' then skip = true end
-        if not skip then
-            local native_pause, native_mega, native_alert = false, false, false
-            if r.type >= 0 and r.type < #aflags then
-                local fl = aflags[r.type]
-                native_pause = not not fl.PAUSE
-                native_mega = not not fl.DO_MEGA
-                native_alert = not not fl.ALERT
-            end
-            table.insert(collected, {
-                id = r.id,
-                type = atype_name,
-                category = category,
-                text = text,
-                year = r.year,
-                time = r.time,
-                repeat_count = r.repeat_count,
-                pos = (r.pos and r.pos.x >= 0) and {x = r.pos.x, y = r.pos.y, z = r.pos.z} or nil,
-                is_announcement = r.flags.announcement,
-                is_continuation = r.flags.continuation,
-                pause = native_pause,
-                do_mega = native_mega,
-                alert = native_alert,
-            })
+        if rep_state then
+            rep_state.counts[r.id] = r.repeat_count
+        end
+        local item = make_item(r, false, 0)
+        if item then
+            table.insert(collected, item)
             if #collected >= limit then break end
         end
     end
 
-    -- Reverse so entries are chronological
+    -- Reverse new reports so entries are chronological
     local items = {}
     for i = #collected, 1, -1 do
         table.insert(items, collected[i])
+    end
+
+    -- DF v53 merges identical recurring announcements (migrants, diplomats, caravans, sieges)
+    -- by incrementing repeat_count in place on the first historical report instead of appending
+    -- a new report id. Detect repeat_count increases against the live fort snapshot.
+    if rep_state then
+        local counts = rep_state.counts
+        for i = 0, total - 1 do
+            local r = reports[i]
+            local prev = counts[r.id]
+            if prev ~= nil and r.repeat_count > prev then
+                local delta = r.repeat_count - prev
+                counts[r.id] = r.repeat_count
+                if r.id <= since_id and #items < limit then
+                    local item = make_item(r, true, delta)
+                    if item then
+                        table.insert(items, item)
+                    end
+                end
+            elseif prev == nil then
+                counts[r.id] = r.repeat_count
+            end
+        end
+        rep_state.last_total = total
+        rep_state.last_year = df.global.cur_year
+        rep_state.last_tick = df.global.cur_year_tick
     end
 
     return {

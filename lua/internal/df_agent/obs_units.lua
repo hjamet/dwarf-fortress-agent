@@ -896,13 +896,12 @@ function threats(params)
             local traits = {}
             if caste_raw and caste_raw.flags then
                 local cf = caste_raw.flags
-                if cf.FLIER then table.insert(traits, 'FLIER') end
-                if cf.TRAPAVOID then table.insert(traits, 'TRAPAVOID') end
-                if cf.BUILDINGDESTROYER then table.insert(traits, 'BUILDINGDESTROYER') end
-                if cf.FIREIMMUNE or cf.FIREIMMUNE_SUPER then table.insert(traits, 'FIREIMMUNE') end
-                if cf.WEBIMMUNE then table.insert(traits, 'WEBIMMUNE') end
-                if cf.CAN_SPEAK then table.insert(traits, 'CAN_SPEAK') end
-                if cf.AMPHIBIOUS then table.insert(traits, 'AMPHIBIOUS') end
+                local checks = {'FLIER', 'TRAPAVOID', 'FIREIMMUNE', 'FIREIMMUNE_SUPER', 'WEBIMMUNE', 'CAN_SPEAK', 'AQUATIC'}
+                for _, flag_name in ipairs(checks) do
+                    if df.caste_raw_flags[flag_name] ~= nil and cf[flag_name] then
+                        table.insert(traits, flag_name)
+                    end
+                end
             end
             table.insert(list, {
                 id = u.id,

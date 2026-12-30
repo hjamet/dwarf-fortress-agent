@@ -198,5 +198,16 @@
       ]
     },
     "rule": "Interface toujours visible (Henri, 30/12/2026 21h04) : tant que l'agent joue, la fenêtre de Dwarf Fortress doit rester ouverte, non minimisée (ensure_window_visible / show-window), chargée sur la forteresse active et en mode spectate afin qu'Henri voie la cité en direct. Privilégier un lancement détaché sous Steam (steam://rungameid/2346660) pour survivre aux rotations d'agents sans fermeture Job Object et acquitter l'éventuelle boîte dfint hook error."
+  },
+  {
+    "id": "avoid_labormanager_v53_trap",
+    "category": "organisation",
+    "when": {
+      "action_in": [
+        "work_detail",
+        "automation"
+      ]
+    },
+    "rule": "Ne PAS activer labormanager en DF v53 (Leçon #49) : face à un job DiagnosePatient inatteignable (ex. citoyen muré), labormanager enferme des dizaines d'adultes dans auto:Skill:Diagnostician en mode OnlySelectedDoesThis et paralyse lissage, gravure et constructions. Utiliser les Work Details natifs DF v53 (EverybodyDoesThis + Miners/Woodcutters/Fisherdwarves dédiés)."
   }
 ]

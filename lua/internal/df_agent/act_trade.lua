@@ -278,14 +278,53 @@ function trade_bring(params)
     }
 end
 
-local function set_trader_flag_recursive(item, is_trader, in_building)
-    item.flags.trader = is_trader
-    item.flags.in_building = in_building
+local function strip_trade_refs(item)
+    for i = #item.general_refs - 1, 0, -1 do
+        local r = item.general_refs[i]
+        if df.general_ref_entity_itemownerst:is_instance(r) or
+           df.general_ref_unit_tradebringerst:is_instance(r) then
+            item.general_refs:erase(i)
+            r:delete()
+        end
+    end
+end
+
+local function set_entity_owner(item, entity_id)
+    local ref = df.general_ref_entity_itemownerst:new()
+    ref.entity_id = entity_id
+    item.general_refs:insert('#', ref)
+end
+
+local function transfer_to_fortress_recursive(item, is_top, depot_pos)
+    strip_trade_refs(item)
+    item.flags.trader = false
     item.flags.forbid = false
+    if is_top then
+        -- Detach cleanly from depot.contained_items & building_holder onto the depot floor
+        -- so fortress haulers immediately store bought goods in stockpiles.
+        dfhack.items.moveToGround(item, depot_pos)
+        item.flags.in_building = false
+    end
     local contained = dfhack.items.getContainedItems(item)
     if contained then
         for _, ci in ipairs(contained) do
-            set_trader_flag_recursive(ci, is_trader, false)
+            transfer_to_fortress_recursive(ci, false, depot_pos)
+        end
+    end
+end
+
+local function transfer_to_caravan_recursive(item, is_top, entity_id)
+    strip_trade_refs(item)
+    set_entity_owner(item, entity_id)
+    item.flags.trader = true
+    item.flags.forbid = false
+    if is_top then
+        item.flags.in_building = true
+    end
+    local contained = dfhack.items.getContainedItems(item)
+    if contained then
+        for _, ci in ipairs(contained) do
+            transfer_to_caravan_recursive(ci, false, entity_id)
         end
     end
 end
@@ -380,22 +419,22 @@ function trade_execute(params)
             sell_val, min_offer, buy_val))
     end
 
-    -- Transfer ownership cleanly
+    -- Transfer ownership cleanly using DF v53 native entity_itemowner refs & depot ground move
+    local depot_pos = xyz2pos(depot.centerx, depot.centery, depot.z)
     local bought_descs, sold_descs = {}, {}
     for _, it in ipairs(buy_items) do
         table.insert(bought_descs, util.utf8(dfhack.items.getReadableDescription(it)))
-        set_trader_flag_recursive(it, false, false)
+        transfer_to_fortress_recursive(it, true, depot_pos)
     end
     for _, it in ipairs(sell_items) do
         table.insert(sold_descs, util.utf8(dfhack.items.getReadableDescription(it)))
-        set_trader_flag_recursive(it, true, true)
+        transfer_to_caravan_recursive(it, true, active_caravan.entity)
     end
 
-    -- Update caravan import/export tallies if exposed
-    pcall(function()
-        active_caravan.import_value = active_caravan.import_value + buy_val
-        active_caravan.export_value = active_caravan.export_value + sell_val
-    end)
+    -- Update DF v53 caravan export tallies (Fail-Fast: real DF v53 field names, zero silent pcall)
+    active_caravan.export_value_total = active_caravan.export_value_total + sell_val
+    active_caravan.export_value_personal = active_caravan.export_value_personal + sell_val
+    active_caravan.offer_value = active_caravan.offer_value + math.max(0, sell_val - buy_val)
     dfhack.job.checkBuildingsNow()
 
     return {
@@ -404,6 +443,7 @@ function trade_execute(params)
         buy_value = buy_val,
         sell_value = sell_val,
         merchant_profit = sell_val - buy_val,
+        export_value_total = active_caravan.export_value_total,
         bought_count = #bought_descs,
         sold_count = #sold_descs,
         bought = util.arr(bought_descs),

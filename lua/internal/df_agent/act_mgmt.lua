@@ -26,30 +26,38 @@ local ORDER_ALIASES = {
     lavish_meal = {job = 'PrepareMeal', meal_ingredients = 4},
     bed = {job = 'ConstructBed', material_category = {'wood'}},
     barrel = {job = 'MakeBarrel', material_category = {'wood'}},
-    bin = {job = 'MakeBin', material_category = {'wood'}},
+    bin = {job = 'ConstructBin', material_category = {'wood'}},
     bucket = {job = 'MakeBucket', material_category = {'wood'}},
     cage = {job = 'MakeCage', material_category = {'wood'}},
     wheelbarrow = {job = 'MakeTool', item_subtype = 'ITEM_TOOL_WHEELBARROW', material_category = {'wood'}},
     nest_box = {job = 'MakeTool', item_subtype = 'ITEM_TOOL_NEST_BOX', material_category = {'wood'}},
-    table = {job = 'ConstructTable', material_category = {'stone'}},
-    chair = {job = 'ConstructThrone', material_category = {'stone'}},
-    door = {job = 'ConstructDoor', material_category = {'stone'}},
-    coffin = {job = 'ConstructCoffin', material_category = {'stone'}},
-    cabinet = {job = 'ConstructCabinet', material_category = {'stone'}},
-    chest = {job = 'ConstructChest', material_category = {'stone'}},
-    statue = {job = 'ConstructStatue', material_category = {'stone'}},
-    slab = {job = 'ConstructSlab', material_category = {'stone'}},
-    blocks = {job = 'ConstructBlocks', material_category = {'stone'}},
-    mechanisms = {job = 'ConstructMechanisms', material_category = {'stone'}},
-    rock_pot = {job = 'MakeTool', item_subtype = 'ITEM_TOOL_LARGE_POT', material_category = {'stone'}},
-    mug = {job = 'MakeGoblet', material_category = {'stone'}},
+    traction_bench = {job = 'ConstructTractionBench'},
+    splint = {job = 'ConstructSplint', material_category = {'wood'}},
+    crutch = {job = 'ConstructCrutch', material_category = {'wood'}},
+    table = {job = 'ConstructTable', material = 'INORGANIC'},
+    chair = {job = 'ConstructThrone', material = 'INORGANIC'},
+    door = {job = 'ConstructDoor', material = 'INORGANIC'},
+    coffin = {job = 'ConstructCoffin', material = 'INORGANIC'},
+    cabinet = {job = 'ConstructCabinet', material = 'INORGANIC'},
+    chest = {job = 'ConstructChest', material = 'INORGANIC'},
+    statue = {job = 'ConstructStatue', material = 'INORGANIC'},
+    slab = {job = 'ConstructSlab', material = 'INORGANIC'},
+    blocks = {job = 'ConstructBlocks', material = 'INORGANIC'},
+    mechanisms = {job = 'ConstructMechanisms', material = 'INORGANIC'},
+    rock_pot = {job = 'MakeTool', item_subtype = 'ITEM_TOOL_LARGE_POT', material = 'INORGANIC'},
+    mug = {job = 'MakeGoblet', material = 'INORGANIC'},
     charcoal = {job = 'MakeCharcoal'},
     ash = {job = 'MakeAsh'},
-    rock_craft = {job = 'MakeCrafts', material_category = {'stone'}},
+    rock_craft = {job = 'MakeCrafts', material = 'INORGANIC'},
     wood_craft = {job = 'MakeCrafts', material_category = {'wood'}},
+    wood_blocks = {job = 'ConstructBlocks', material_category = {'wood'}},
     wood_table = {job = 'ConstructTable', material_category = {'wood'}},
     wood_chair = {job = 'ConstructThrone', material_category = {'wood'}},
     wood_door = {job = 'ConstructDoor', material_category = {'wood'}},
+    wood_cabinet = {job = 'ConstructCabinet', material_category = {'wood'}},
+    wood_chest = {job = 'ConstructChest', material_category = {'wood'}},
+    wood_coffin = {job = 'ConstructCoffin', material_category = {'wood'}},
+    wood_mug = {job = 'MakeGoblet', material_category = {'wood'}},
 }
 
 function order_add(params)
@@ -70,6 +78,7 @@ function order_add(params)
         if alias.reaction then spec.reaction = alias.reaction end
         if alias.item_type then spec.item_type = alias.item_type end
         if alias.item_subtype then spec.item_subtype = alias.item_subtype end
+        if alias.material then spec.material = alias.material end
         if alias.material_category then spec.material_category = alias.material_category end
         if alias.meal_ingredients then spec.meal_ingredients = alias.meal_ingredients end
     end
@@ -401,8 +410,9 @@ function link_lever(params)
     for _ = 1, 2 do
         local ji = df.job_item:new()
         ji.item_type = df.item_type.TRAPPARTS
+        ji.vector_id = df.job_item_vector_id.TRAPPARTS
         ji.quantity = 1
-        job.job_items:insert('#', ji)
+        job.job_items.elements:insert('#', ji)
     end
 
     lever.jobs:insert('#', job)

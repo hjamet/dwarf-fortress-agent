@@ -42,10 +42,10 @@ A zero-dependency, Fail-Fast **Python + DFHack Lua** toolkit that lets an autono
 
 - `df_agent/rpc.py` — Pure-Python stdlib DFHack TCP RPC client (`127.0.0.1:5000`, `RunCommand` ID `1`, sentinel JSON framing).
 - `df_agent/client.py` — Typed high-level Python API covering all sensors and actions.
-- `df_agent/watch.py` — Real-time live watch loop with cursor-paginated story feed, combat FPS slow-motion, and crisis auto-pause.
+- `df_agent/watch.py` — Real-time live watch loop with cursor-paginated story feed, combat FPS slow-motion, crisis auto-pause, and purely calendar-driven DF monthly rollover auto-save + chronicle reminders (`chronicle-mark`).
 - `df_agent/installer.py` — Idempotent `script-paths.txt` registrar with live DFHack reload.
-- `df_agent/journal.py` — Persistent fortress chronicle (`state/fortress_journal.jsonl`) and self-improvement lessons log (`state/lessons.json`).
-- `lua/df_agent_bridge.lua` & `lua/internal/df_agent/*.lua` — Modular DFHack Lua bridge leveraging `quickfort`, `buildingplan`, `stockpiles`, `workorder`, native DF v53 Work Details, noble `assignments_by_type` registration, `spectate`, `lever`, and `gui/civ-alert`.
+- `df_agent/journal.py` — Persistent fortress chronicle (`state/fortress_journal.jsonl`), autosave-rotation-proof `fortress_key` state, and self-improvement lessons log (`state/lessons.json`).
+- `lua/df_agent_bridge.lua` & `lua/internal/df_agent/*.lua` — Modular DFHack Lua bridge leveraging `quickfort`, `buildingplan`, `stockpiles`, `workorder`, native DF v53 Work Details, noble `assignments_by_type` registration, `assign-zone`, fair-play Caravan Trade (`act_trade.lua`: `trade-status`, `trade-broker`, `trade-bring`, `trade-execute`), `spectate`, `lever`, and `gui/civ-alert`.
 - `docs/RESEARCH_AND_ARCHITECTURE.md` — SOTA survey (2024–2026) and verified DFHack v53 API specification.
 - `skills/` — Autonomous gameplay skill and continuous self-improvement skill.
 

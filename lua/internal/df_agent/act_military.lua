@@ -107,7 +107,7 @@ function squad_create(params)
     local assignment = nil
     if cmd_pos then
         for _, a in ipairs(ent.positions.assignments) do
-            if a.position_id == cmd_pos.id and a.histfig < 0 then
+            if a.position_id == cmd_pos.id and (a.histfig == leader.hist_figure_id or a.histfig < 0) then
                 assignment = a
                 break
             end
@@ -115,7 +115,7 @@ function squad_create(params)
     end
     if not assignment and cap_pos then
         for _, a in ipairs(ent.positions.assignments) do
-            if a.position_id == cap_pos.id and a.histfig < 0 then
+            if a.position_id == cap_pos.id and (a.histfig == leader.hist_figure_id or a.histfig < 0) then
                 assignment = a
                 break
             end
@@ -218,18 +218,18 @@ function squad_order(params)
     end
 
     if order == 'cancel' then
-        sq.cur_alert_idx = 0
-        return {squad_id = sq.id, order = 'cancel', alert_idx = 0}
+        sq.cur_routine_idx = 0
+        return {squad_id = sq.id, order = 'cancel', routine_idx = 0}
     elseif order == 'train' then
-        sq.cur_alert_idx = 1
-        return {squad_id = sq.id, order = 'train', alert_idx = 1}
+        sq.cur_routine_idx = 1
+        return {squad_id = sq.id, order = 'train', routine_idx = 1}
     elseif order == 'move' then
         local pos = util.req_pos(params, 'pos')
         local mo = df.squad_order_movest:new()
         mo.pos = pos
         sq.orders:insert('#', mo)
-        sq.cur_alert_idx = 1
-        return {squad_id = sq.id, order = 'move', pos = util.pos_tbl(pos), alert_idx = 1}
+        sq.cur_routine_idx = 1
+        return {squad_id = sq.id, order = 'move', pos = util.pos_tbl(pos), routine_idx = 1}
     elseif order == 'kill' then
         local targets = params.target_unit_ids
         if type(targets) ~= 'table' or #targets == 0 then
@@ -249,8 +249,8 @@ function squad_order(params)
             util.fail('INVALID_ARG', 'No living targets provided for kill order')
         end
         sq.orders:insert('#', ko)
-        sq.cur_alert_idx = 1
-        return {squad_id = sq.id, order = 'kill', targets_count = added, alert_idx = 1}
+        sq.cur_routine_idx = 1
+        return {squad_id = sq.id, order = 'kill', targets_count = added, routine_idx = 1}
     else
         util.fail('INVALID_ARG', 'squad_order order must be move|kill|train|cancel')
     end

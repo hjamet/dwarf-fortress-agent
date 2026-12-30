@@ -393,10 +393,31 @@ function deconstruct(params)
     local bid = util.req_int(params, 'building_id')
     local b = util.resolve_building(bid)
     local btype = df.building_type[b:getType()] or tostring(b:getType())
-    local ok = dfhack.buildings.deconstruct(b)
-    if not ok then
-        util.fail('BLOCKED', ('Could not deconstruct building #%d (%s)'):format(bid, btype))
+    -- dfhack.buildings.deconstruct returns true if destroyed immediately (unbuilt/planned)
+    -- and false if it queued a DestroyBuilding job (or if it could not deconstruct).
+    local immediate = dfhack.buildings.deconstruct(b)
+    local queued_job = false
+    if not immediate then
+        local still = df.building.find(bid)
+        if still then
+            for _, j in ipairs(still.jobs) do
+                if j.job_type == df.job_type.DestroyBuilding then
+                    queued_job = true
+                    break
+                end
+            end
+            if not queued_job then
+                util.fail('BLOCKED', ('Could not deconstruct building #%d (%s)'):format(bid, btype))
+            end
+        else
+            immediate = true
+        end
     end
     dfhack.job.checkBuildingsNow()
-    return {building_id = bid, type = btype, deconstruct_queued = true}
+    return {
+        building_id = bid,
+        type = btype,
+        destroyed_immediately = immediate,
+        deconstruct_queued = queued_job or immediate,
+    }
 end

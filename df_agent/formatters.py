@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .journal import fortress_key, is_chronicle_due
+
 
 def format_status(env: dict[str, Any]) -> str:
     d = env["data"]
@@ -51,6 +53,15 @@ def format_status(env: dict[str, Any]) -> str:
     if a.get("starving_jobs"):
         alert_bits.append(f"starving_jobs={','.join(a['starving_jobs'][:5])}")
     lines.append("Alerts: " + (" | ".join(alert_bits) if alert_bits else "none"))
+    fkey = fortress_key(d)
+    if m.get("year") is not None and m.get("month") is not None:
+        due, prev_ym = is_chronicle_due(fkey, int(m["year"]), int(m["month"]))
+        if due:
+            prev_s = f"Y{prev_ym[0]} M{prev_ym[1]}" if prev_ym else "never"
+            lines.append(
+                f"Chronicle Reminder: MONTHLY DUE for Year {m.get('year')} {m.get('season')} M{m.get('month')} "
+                f"(last: {prev_s}) -> save & update Obsidian chronicle, then run 'df_cli.py chronicle-mark'"
+            )
     return "\n".join(lines)
 
 

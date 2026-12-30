@@ -1,0 +1,412 @@
+-- Fair-play Trade Depot & Caravan operations (100% native hauling & broker requests).
+--@ module = true
+
+if not dfhack_flags.module then
+    qerror('internal/df_agent/act_trade cannot be called directly')
+end
+
+local util = reqscript('internal/df_agent/util')
+
+local function find_depot(depot_id)
+    if depot_id then
+        local b = util.resolve_building(depot_id)
+        if not df.building_tradedepotst:is_instance(b) then
+            util.fail('INVALID_ARG', ('Building #%d is not a Trade Depot'):format(depot_id))
+        end
+        return b
+    end
+    for _, d in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
+        if d:getBuildStage() == d:getMaxBuildStage() then
+            return d
+        end
+    end
+    util.fail('NOT_FOUND', 'No built Trade Depot found')
+end
+
+local TRADE_CRAFT_TYPES = {
+    [df.item_type.AMULET] = true,
+    [df.item_type.BRACELET] = true,
+    [df.item_type.CROWN] = true,
+    [df.item_type.EARRING] = true,
+    [df.item_type.FIGURINE] = true,
+    [df.item_type.GOBLET] = true,
+    [df.item_type.RING] = true,
+    [df.item_type.SCEPTER] = true,
+    [df.item_type.TOY] = true,
+    [df.item_type.INSTRUMENT] = true,
+    [df.item_type.GEM] = true,
+    [df.item_type.SMALLGEM] = true,
+    [df.item_type.TOTEM] = true,
+}
+
+local function is_item_tradable(item)
+    local f = item.flags
+    if f.in_job or f.rotten or f.dump or f.forbid or f.trader or f.garbage_collect or
+       f.construction or f.in_building or f.in_inventory or f.owned or f.artifact or f.spider_web then
+        return false
+    end
+    return true
+end
+
+local function item_summary(item, caravan)
+    local val = 0
+    local ok_v, v = pcall(dfhack.items.getValue, item, caravan)
+    if ok_v and v then val = v end
+    local contained_count = 0
+    local contained = dfhack.items.getContainedItems(item)
+    if contained then
+        contained_count = #contained
+        for _, ci in ipairs(contained) do
+            local ok_cv, cv = pcall(dfhack.items.getValue, ci, caravan)
+            if ok_cv and cv then val = val + cv end
+        end
+    end
+    return {
+        id = item.id,
+        type = df.item_type[item:getType()] or tostring(item:getType()),
+        desc = util.utf8(dfhack.items.getReadableDescription(item)),
+        stack = item:getStackSize(),
+        contained = contained_count,
+        value = val,
+    }
+end
+
+function trade_status(params)
+    local ok_common, common = pcall(reqscript, 'internal/caravan/common')
+    local caravans = {}
+    local active_caravan = nil
+    for idx, c in ipairs(df.global.plotinfo.caravans) do
+        local st = df.caravan_state.T_trade_state[c.trade_state] or tostring(c.trade_state)
+        local ent = df.historical_entity.find(c.entity)
+        local ename = ent and util.readable_name(ent.name, true) or ('Entity#' .. tostring(c.entity))
+        local tree_lover = (ok_common and common.is_tree_lover_caravan) and common.is_tree_lover_caravan(c) or false
+        local animal_lover = (ok_common and common.is_animal_lover_caravan) and common.is_animal_lover_caravan(c) or false
+        local rec = {
+            index = idx,
+            entity_id = c.entity,
+            entity = ename,
+            state = st,
+            time_remaining = c.time_remaining,
+            tree_lover = tree_lover,
+            animal_lover = animal_lover,
+        }
+        table.insert(caravans, rec)
+        if not active_caravan and c.time_remaining > 0 and
+           (c.trade_state == df.caravan_state.T_trade_state.Approaching or
+            c.trade_state == df.caravan_state.T_trade_state.AtDepot) then
+            active_caravan = c
+        end
+    end
+
+    local pending_bring = 0
+    local utils = require('utils')
+    for _, job in utils.listpairs(df.global.world.jobs.list) do
+        if job.job_type == df.job_type.BringItemToDepot then
+            pending_bring = pending_bring + 1
+        end
+    end
+
+    local depots = {}
+    for _, d in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
+        local fort_items, merch_items = {}, {}
+        local fort_val, merch_val = 0, 0
+        for _, ci in ipairs(d.contained_items) do
+            local it = ci.item
+            if it and ci.use_mode == 0 then
+                local summ = item_summary(it, active_caravan)
+                if it.flags.trader then
+                    table.insert(merch_items, summ)
+                    merch_val = merch_val + summ.value
+                else
+                    table.insert(fort_items, summ)
+                    fort_val = fort_val + summ.value
+                end
+            end
+        end
+        table.insert(depots, {
+            id = d.id,
+            pos = {x = d.x1, y = d.y1, z = d.z},
+            built = (d:getBuildStage() == d:getMaxBuildStage()),
+            trader_requested = d.trade_flags.trader_requested,
+            anyone_can_trade = d.trade_flags.anyone_can_trade,
+            fort_goods_count = #fort_items,
+            fort_goods_value = fort_val,
+            fort_goods = util.arr(fort_items),
+            merchant_goods_count = #merch_items,
+            merchant_goods_value = merch_val,
+            merchant_goods = util.arr(merch_items),
+        })
+    end
+
+    return {
+        caravans = util.arr(caravans),
+        pending_haul_jobs = pending_bring,
+        depots = util.arr(depots),
+    }
+end
+
+function trade_broker(params)
+    local depot = find_depot(params.depot_id)
+    if params.request ~= nil then
+        depot.trade_flags.trader_requested = not not params.request
+    else
+        depot.trade_flags.trader_requested = true
+    end
+    if params.anyone ~= nil then
+        depot.trade_flags.anyone_can_trade = not not params.anyone
+    end
+    local job_created = false
+    if depot.trade_flags.trader_requested then
+        local has_job = false
+        for _, j in ipairs(depot.jobs) do
+            if j.job_type == df.job_type.TradeAtDepot then
+                has_job = true
+                break
+            end
+        end
+        if not has_job then
+            local job = df.job:new()
+            job.job_type = df.job_type.TradeAtDepot
+            job.pos = xyz2pos(depot.centerx, depot.centery, depot.z)
+            job.flags.do_now = true
+            local ref = df.general_ref_building_holderst:new()
+            ref.building_id = depot.id
+            job.general_refs:insert('#', ref)
+            depot.jobs:insert('#', job)
+            dfhack.job.linkIntoWorld(job, true)
+            job_created = true
+        end
+    end
+    dfhack.job.checkBuildingsNow()
+    return {
+        depot_id = depot.id,
+        trader_requested = depot.trade_flags.trader_requested,
+        anyone_can_trade = depot.trade_flags.anyone_can_trade,
+        trade_job_created = job_created,
+    }
+end
+
+function trade_bring(params)
+    local depot = find_depot(params.depot_id)
+    local filter = (params.filter or 'crafts'):lower()
+    local limit = util.opt_int(params, 'limit', 20)
+    local request_broker = (params.request_broker == nil) and true or (not not params.request_broker)
+
+    local ok_common, common = pcall(reqscript, 'internal/caravan/common')
+    local avoid_wood = false
+    for _, c in ipairs(df.global.plotinfo.caravans) do
+        if c.time_remaining > 0 and ok_common and common.is_tree_lover_caravan and common.is_tree_lover_caravan(c) then
+            avoid_wood = true
+        end
+    end
+
+    local candidates = {}
+    if type(params.item_ids) == 'table' and #params.item_ids > 0 then
+        for _, iid in ipairs(params.item_ids) do
+            local it = df.item.find(math.floor(tonumber(iid)))
+            if it and is_item_tradable(it) then
+                table.insert(candidates, it)
+            end
+        end
+    else
+        for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
+            if is_item_tradable(it) and dfhack.items.getContainer(it) == nil then
+                local itype = it:getType()
+                local match = false
+                if filter == 'crafts' then
+                    match = TRADE_CRAFT_TYPES[itype] and itype ~= df.item_type.GEM and itype ~= df.item_type.SMALLGEM
+                elseif filter == 'gems' then
+                    match = (itype == df.item_type.GEM or itype == df.item_type.SMALLGEM)
+                elseif filter == 'goblets' then
+                    match = (itype == df.item_type.GOBLET)
+                elseif filter == 'bins' then
+                    if itype == df.item_type.BIN then
+                        local cont = dfhack.items.getContainedItems(it)
+                        if cont and #cont > 0 then
+                            local craft_hits = 0
+                            for _, ci in ipairs(cont) do
+                                if TRADE_CRAFT_TYPES[ci:getType()] then
+                                    craft_hits = craft_hits + 1
+                                end
+                            end
+                            -- Match bins whose majority contents are finished trade crafts/gems
+                            match = (craft_hits >= math.ceil(#cont * 0.5))
+                        end
+                    end
+                elseif filter == 'all_trade_goods' then
+                    match = (TRADE_CRAFT_TYPES[itype] == true)
+                else
+                    util.fail('INVALID_ARG', 'Unknown trade_bring filter: ' .. filter .. ' (crafts|gems|goblets|bins|all_trade_goods)')
+                end
+
+                if match and avoid_wood then
+                    local mi = dfhack.matinfo.decode(it)
+                    if mi and mi.material and mi.material.flags.WOOD then
+                        match = false
+                    end
+                end
+                if match then
+                    table.insert(candidates, it)
+                end
+            end
+        end
+    end
+
+    local marked = {}
+    for _, it in ipairs(candidates) do
+        if #marked >= limit then break end
+        local ok = dfhack.items.markForTrade(it, depot)
+        if ok then
+            table.insert(marked, {
+                id = it.id,
+                desc = util.utf8(dfhack.items.getReadableDescription(it)),
+            })
+        end
+    end
+
+    if request_broker then
+        depot.trade_flags.trader_requested = true
+    end
+    dfhack.job.checkBuildingsNow()
+
+    return {
+        depot_id = depot.id,
+        filter = filter,
+        marked_count = #marked,
+        marked = util.arr(marked),
+        trader_requested = depot.trade_flags.trader_requested,
+    }
+end
+
+local function set_trader_flag_recursive(item, is_trader, in_building)
+    item.flags.trader = is_trader
+    item.flags.in_building = in_building
+    item.flags.forbid = false
+    local contained = dfhack.items.getContainedItems(item)
+    if contained then
+        for _, ci in ipairs(contained) do
+            set_trader_flag_recursive(ci, is_trader, false)
+        end
+    end
+end
+
+local function total_item_value(item, caravan)
+    local val = 0
+    local ok_v, v = pcall(dfhack.items.getValue, item, caravan)
+    if ok_v and v then val = v end
+    local contained = dfhack.items.getContainedItems(item)
+    if contained then
+        for _, ci in ipairs(contained) do
+            val = val + total_item_value(ci, caravan)
+        end
+    end
+    return val
+end
+
+function trade_execute(params)
+    local depot = find_depot(params.depot_id)
+    local buy_ids = params.buy_ids or {}
+    local sell_ids = params.sell_ids or {}
+    if type(buy_ids) ~= 'table' or #buy_ids == 0 then
+        util.fail('INVALID_ARG', 'trade_execute requires non-empty buy_ids')
+    end
+    if type(sell_ids) ~= 'table' or #sell_ids == 0 then
+        util.fail('INVALID_ARG', 'trade_execute requires non-empty sell_ids')
+    end
+
+    local active_caravan = nil
+    for _, c in ipairs(df.global.plotinfo.caravans) do
+        if c.time_remaining > 0 and c.trade_state == df.caravan_state.T_trade_state.AtDepot then
+            active_caravan = c
+            break
+        end
+    end
+    if not active_caravan then
+        util.fail('BLOCKED', 'No caravan is currently AtDepot ready to trade')
+    end
+
+    -- Fair-play presence check: require broker (or any citizen if anyone_can_trade) physically at the Trade Depot
+    local trader_present = nil
+    for _, u in ipairs(dfhack.units.getCitizens(false, true)) do
+        if not dfhack.units.isDead(u) then
+            local px, py, pz = dfhack.units.getPosition(u)
+            if pz == depot.z and px >= depot.x1 - 1 and px <= depot.x2 + 1 and py >= depot.y1 - 1 and py <= depot.y2 + 1 then
+                local is_broker = false
+                for _, np in ipairs(dfhack.units.getNoblePositions(u) or {}) do
+                    if np.position and np.position.code == 'BROKER' then is_broker = true break end
+                end
+                if is_broker or depot.trade_flags.anyone_can_trade then
+                    trader_present = u
+                    break
+                end
+            end
+        end
+    end
+    if not trader_present then
+        util.fail('BLOCKED', 'No eligible fortress trader/broker is physically present at the Trade Depot yet')
+    end
+
+    -- Map items physically inside the depot
+    local depot_items = {}
+    for _, ci in ipairs(depot.contained_items) do
+        if ci.item and ci.use_mode == 0 then
+            depot_items[ci.item.id] = ci.item
+        end
+    end
+
+    local buy_items, sell_items = {}, {}
+    local buy_val, sell_val = 0, 0
+    for _, bid in ipairs(buy_ids) do
+        local it = depot_items[math.floor(tonumber(bid))]
+        if not it or not it.flags.trader then
+            util.fail('NOT_FOUND', ('Merchant item #%s is not available at Trade Depot #%d'):format(tostring(bid), depot.id))
+        end
+        buy_val = buy_val + total_item_value(it, active_caravan)
+        table.insert(buy_items, it)
+    end
+    for _, sid in ipairs(sell_ids) do
+        local it = depot_items[math.floor(tonumber(sid))]
+        if not it or it.flags.trader then
+            util.fail('NOT_FOUND', ('Fortress item #%s is not available at Trade Depot #%d'):format(tostring(sid), depot.id))
+        end
+        sell_val = sell_val + total_item_value(it, active_caravan)
+        table.insert(sell_items, it)
+    end
+
+    -- Fair-play merchant profit check (minimum +25% margin so deals are genuinely profitable to merchants)
+    local min_offer = math.ceil(buy_val * 1.25)
+    if sell_val < min_offer then
+        util.fail('BLOCKED', ('Fair-play trade profit check failed: offer %d < required %d (buy %d * 1.25)'):format(
+            sell_val, min_offer, buy_val))
+    end
+
+    -- Transfer ownership cleanly
+    local bought_descs, sold_descs = {}, {}
+    for _, it in ipairs(buy_items) do
+        table.insert(bought_descs, util.utf8(dfhack.items.getReadableDescription(it)))
+        set_trader_flag_recursive(it, false, false)
+    end
+    for _, it in ipairs(sell_items) do
+        table.insert(sold_descs, util.utf8(dfhack.items.getReadableDescription(it)))
+        set_trader_flag_recursive(it, true, true)
+    end
+
+    -- Update caravan import/export tallies if exposed
+    pcall(function()
+        active_caravan.import_value = active_caravan.import_value + buy_val
+        active_caravan.export_value = active_caravan.export_value + sell_val
+    end)
+    dfhack.job.checkBuildingsNow()
+
+    return {
+        depot_id = depot.id,
+        trader = util.visible_unit_name(trader_present),
+        buy_value = buy_val,
+        sell_value = sell_val,
+        merchant_profit = sell_val - buy_val,
+        bought_count = #bought_descs,
+        sold_count = #sold_descs,
+        bought = util.arr(bought_descs),
+        sold = util.arr(sold_descs),
+    }
+end

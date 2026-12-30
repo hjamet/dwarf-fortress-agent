@@ -16,7 +16,18 @@ from typing import Any
 from df_agent import formatters
 from df_agent.client import DFAgentClient
 from df_agent.installer import install_script_path
-from df_agent.journal import append_journal, load_cursor, load_lessons, read_journal, record_lesson, save_cursor
+from df_agent.journal import (
+    append_journal,
+    fortress_key,
+    is_chronicle_due,
+    load_chronicle_ym,
+    load_cursor,
+    load_lessons,
+    read_journal,
+    record_lesson,
+    save_chronicle_ym,
+    save_cursor,
+)
 from df_agent.launcher import backup_saves, launch_df
 from df_agent.rpc import DFAgentError
 from df_agent.watch import run_watch_loop
@@ -114,14 +125,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("run-ticks", help="Unpause for N ticks then auto-pause")
     sp.add_argument("ticks", type=int)
 
-    sp = sub.add_parser("watch", help="Run live in real time, slow combat FPS, stream feed, auto-pause on crisis")
+    sp = sub.add_parser("watch", help="Run live in real time, slow combat FPS, stream feed, auto-pause on crisis, and alert on each DF month change")
     sp.add_argument("--seconds", type=float, default=30.0)
     sp.add_argument("--max-ticks", type=int, default=None)
     sp.add_argument("--poll", type=float, default=1.5)
     sp.add_argument("--leave-running", action="store_true")
     sp.add_argument("--no-crisis-pause", action="store_true")
+    sp.add_argument("--no-month-stop", action="store_true", help="Do not stop watch loop early when the DF calendar enters a new month")
+    sp.add_argument("--no-month-autosave", action="store_true", help="Do not trigger quicksave automatically on DF month change")
     sp.add_argument("--spectate", action="store_true")
     sp.add_argument("--combat-fps", type=int, default=20)
+
+    sp = sub.add_parser("chronicle-mark", help="Mark the current DF in-game (year, month) as saved & chronicled in Obsidian")
+    sp.add_argument("--save", action="store_true", help="Also trigger a DF quicksave before marking")
 
     sp = sub.add_parser("camera", help="Center visible Steam camera on (x,y,z)")
     sp.add_argument("x", type=int)
@@ -234,6 +250,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--filter", default="all_grazers")
     sp.add_argument("--unit-id", type=int, action="append", default=None)
 
+    sp = sub.add_parser("assign-zone", help="Assign a citizen to an Office, Bedroom, Dining Hall, or Tomb zone ID")
+    sp.add_argument("zone_id", type=int)
+    sp.add_argument("unit_id", type=int)
+
     # Management & Military
     sp = sub.add_parser("order-add", help="Queue a manager work order")
     sp.add_argument("job")
@@ -311,6 +331,23 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--y", type=int, default=None)
     sp.add_argument("--z", type=int, default=None)
     sp.add_argument("--target", type=int, action="append", default=None)
+
+    # Trade Depot & Caravans
+    sub.add_parser("trade-status", help="List active caravans, depot goods, and pending haul jobs")
+
+    sp = sub.add_parser("trade-broker", help="Request or release broker at the Trade Depot")
+    sp.add_argument("--cancel", action="store_true")
+    sp.add_argument("--anyone", action="store_true")
+
+    sp = sub.add_parser("trade-bring", help="Mark fortress goods to be hauled to the Trade Depot (native BringItemToDepot)")
+    sp.add_argument("--filter", default="crafts", choices=["crafts", "gems", "goblets", "bins", "all_trade_goods"])
+    sp.add_argument("--limit", type=int, default=20)
+    sp.add_argument("--item-id", type=int, action="append", default=None)
+    sp.add_argument("--no-broker", action="store_true")
+
+    sp = sub.add_parser("trade-execute", help="Execute a fair-play trade at the Trade Depot (requires trader physically present & >=25% merchant profit)")
+    sp.add_argument("--buy", type=int, action="append", required=True)
+    sp.add_argument("--sell", type=int, action="append", required=True)
 
     # Raw escape hatches
     sp = sub.add_parser("lua", help="Execute raw Lua inside DFHack")
@@ -392,8 +429,8 @@ def main(argv: list[str] | None = None) -> int:
                 _print_result(client.status(), args.as_json, formatters.format_status)
             elif args.cmd == "feed":
                 st = client.status()
-                save_folder = st["data"].get("save_folder") or "default"
-                since = args.since_id if args.since_id is not None else load_cursor(save_folder)
+                fkey = fortress_key(st["data"])
+                since = args.since_id if args.since_id is not None else load_cursor(fkey)
                 res = client.feed(
                     since_id=since,
                     limit=args.limit,
@@ -403,7 +440,7 @@ def main(argv: list[str] | None = None) -> int:
                 if not args.no_cursor:
                     next_id = int(res["data"]["next_since_id"])
                     if next_id > since:
-                        save_cursor(save_folder, next_id)
+                        save_cursor(fkey, next_id)
                 _print_result(res, args.as_json, formatters.format_feed)
             elif args.cmd == "alerts":
                 _print_result(client.alerts(), True)
@@ -455,8 +492,19 @@ def main(argv: list[str] | None = None) -> int:
                     pause_on_crisis=not args.no_crisis_pause,
                     enable_spectate=args.spectate,
                     combat_fps=args.combat_fps,
+                    stop_on_month_change=not args.no_month_stop,
+                    auto_save_on_month=not args.no_month_autosave,
                 )
                 print(json.dumps(res, indent=2, ensure_ascii=False))
+            elif args.cmd == "chronicle-mark":
+                if args.save:
+                    client.save()
+                st = client.status()
+                fkey = fortress_key(st["data"])
+                year = int(st["meta"]["year"])
+                month = int(st["meta"]["month"])
+                rec = save_chronicle_ym(fkey, year, month)
+                print(json.dumps({"ok": True, "fortress_key": fkey, "marked": rec, "saved": bool(args.save)}, indent=2, ensure_ascii=False))
             elif args.cmd == "camera":
                 _print_result(client.camera(args.x, args.y, args.z, highlight=args.highlight), True)
             elif args.cmd == "follow":
@@ -532,6 +580,8 @@ def main(argv: list[str] | None = None) -> int:
                 _print_result(client.zone(args.kind, args.x1, args.y1, args.z, args.x2, args.y2, name=args.name, location=loc), True)
             elif args.cmd == "assign-pasture":
                 _print_result(client.assign_pasture(args.zone_id, filter_mode=args.filter, unit_ids=args.unit_id), True)
+            elif args.cmd == "assign-zone":
+                _print_result(client.assign_zone(args.zone_id, args.unit_id), True)
             elif args.cmd == "order-add":
                 _print_result(
                     client.order_add(
@@ -579,6 +629,22 @@ def main(argv: list[str] | None = None) -> int:
             elif args.cmd == "squad-order":
                 pos = {"x": args.x, "y": args.y, "z": args.z} if args.x is not None else None
                 _print_result(client.squad_order(args.squad_id, args.order, pos=pos, target_unit_ids=args.target), True)
+            elif args.cmd == "trade-status":
+                _print_result(client.trade_status(), True)
+            elif args.cmd == "trade-broker":
+                _print_result(client.trade_broker(request=not args.cancel, anyone=True if args.anyone else None), True)
+            elif args.cmd == "trade-bring":
+                _print_result(
+                    client.trade_bring(
+                        filter_mode=args.filter,
+                        limit=args.limit,
+                        item_ids=args.item_id,
+                        request_broker=not args.no_broker,
+                    ),
+                    True,
+                )
+            elif args.cmd == "trade-execute":
+                _print_result(client.trade_execute(args.buy, args.sell), True)
             elif args.cmd == "lua":
                 _print_result(client.lua(args.code), True)
             elif args.cmd == "cmd":

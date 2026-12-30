@@ -323,6 +323,9 @@ class DFAgentClient:
             p["filter"] = filter_mode
         return self.call("assign_pasture", p)
 
+    def assign_zone(self, zone_id: int, unit_id: int) -> dict[str, Any]:
+        return self.call("assign_zone", {"zone_id": zone_id, "unit_id": unit_id})
+
     # --- Management & Military ---
     def order_add(
         self,
@@ -437,6 +440,40 @@ class DFAgentClient:
         if target_unit_ids:
             p["target_unit_ids"] = target_unit_ids
         return self.call("squad_order", p)
+
+    # --- Trade Depot & Caravans ---
+    def trade_status(self) -> dict[str, Any]:
+        return self.call("trade_status", {})
+
+    def trade_broker(self, *, request: bool = True, anyone: bool | None = None, depot_id: int | None = None) -> dict[str, Any]:
+        p: dict[str, Any] = {"request": request}
+        if anyone is not None:
+            p["anyone"] = anyone
+        if depot_id is not None:
+            p["depot_id"] = depot_id
+        return self.call("trade_broker", p)
+
+    def trade_bring(
+        self,
+        *,
+        filter_mode: str = "crafts",
+        limit: int = 20,
+        item_ids: list[int] | None = None,
+        request_broker: bool = True,
+        depot_id: int | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"filter": filter_mode, "limit": limit, "request_broker": request_broker}
+        if item_ids:
+            p["item_ids"] = item_ids
+        if depot_id is not None:
+            p["depot_id"] = depot_id
+        return self.call("trade_bring", p)
+
+    def trade_execute(self, buy_ids: list[int], sell_ids: list[int], *, depot_id: int | None = None) -> dict[str, Any]:
+        p: dict[str, Any] = {"buy_ids": buy_ids, "sell_ids": sell_ids}
+        if depot_id is not None:
+            p["depot_id"] = depot_id
+        return self.call("trade_execute", p)
 
     # --- Raw escape hatches ---
     def lua(self, code: str) -> dict[str, Any]:

@@ -22,6 +22,7 @@ local function load_modules()
         act_zones = reqscript('internal/df_agent/act_zones'),
         act_mgmt = reqscript('internal/df_agent/act_mgmt'),
         act_military = reqscript('internal/df_agent/act_military'),
+        act_trade = reqscript('internal/df_agent/act_trade'),
     }
 end
 
@@ -127,6 +128,7 @@ local handlers = {
     stockpile_config = {fn = mods.act_zones.stockpile_config, require_fort = true},
     zone = {fn = mods.act_zones.zone, require_fort = true},
     assign_pasture = {fn = mods.act_zones.assign_pasture, require_fort = true},
+    assign_zone = {fn = mods.act_zones.assign_zone, require_fort = true},
 
     -- Work Orders, Nobles, Levers & DFHack Helpers
     order_add = {fn = mods.act_mgmt.order_add, require_fort = true},
@@ -145,6 +147,12 @@ local handlers = {
     squad_create = {fn = mods.act_military.squad_create, require_fort = true},
     squad_assign = {fn = mods.act_military.squad_assign, require_fort = true},
     squad_order = {fn = mods.act_military.squad_order, require_fort = true},
+
+    -- Trade Depot & Caravans (100% fair-play native hauling & broker)
+    trade_status = {fn = mods.act_trade.trade_status, require_fort = true},
+    trade_broker = {fn = mods.act_trade.trade_broker, require_fort = true},
+    trade_bring = {fn = mods.act_trade.trade_bring, require_fort = true},
+    trade_execute = {fn = mods.act_trade.trade_execute, require_fort = true},
 
     -- Escape Hatches & Live Reload
     lua = {

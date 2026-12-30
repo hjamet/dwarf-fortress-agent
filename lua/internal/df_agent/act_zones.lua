@@ -303,3 +303,21 @@ function assign_pasture(params)
         assigned = assigned,
     }
 end
+
+function assign_zone(params)
+    local zone_id = util.req_int(params, 'zone_id')
+    local unit_id = util.req_int(params, 'unit_id')
+    local z = util.resolve_building(zone_id)
+    if not df.building_civzonest:is_instance(z) then
+        util.fail('INVALID_ARG', ('Building #%d is not an activity zone'):format(zone_id))
+    end
+    local u = util.resolve_unit(unit_id)
+    dfhack.buildings.setOwner(z, u)
+    return {
+        zone_id = z.id,
+        zone_name = util.utf8(z.name),
+        zone_type = df.civzone_type[z.type] or tostring(z.type),
+        assigned_unit_id = z.assigned_unit_id,
+        unit_name = util.visible_unit_name(u),
+    }
+end

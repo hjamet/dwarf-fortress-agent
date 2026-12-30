@@ -137,7 +137,7 @@ function stocks(params)
             if inorg and inorg.flags.METAL_ORE then
                 s.raw.ores_total = s.raw.ores_total + sz
                 inc(ores_by_mat, inorg.id, sz)
-            elseif inorg and inorg.flags.IS_STONE and inorg.flags.SEDIMENTARY then
+            elseif inorg and inorg.material and inorg.material.flags.IS_STONE and inorg.flags.SEDIMENTARY then
                 s.raw.economic_stone = s.raw.economic_stone + sz
             end
         elseif itype == df.item_type.BLOCKS then
@@ -397,7 +397,7 @@ function fort(params)
             h = br.y2 - br.y1 + 1,
             built = (br:getBuildStage() == br:getMaxBuildStage()),
             direction = df.building_bridgest.T_direction[br.direction] or tostring(br.direction),
-            closed = br.gate_flags.closed,
+            raised = br.gate_flags.raised,
         })
     end
     for _, tr in ipairs(df.global.world.buildings.other.TRAP) do
@@ -491,7 +491,7 @@ function fort(params)
                 name = util.utf8(dfhack.military.getSquadName(sq.id)),
                 members = members,
                 capacity = #sq.positions,
-                alert_idx = sq.cur_alert_idx,
+                routine_idx = sq.cur_routine_idx,
                 orders_count = #sq.orders,
             })
         end

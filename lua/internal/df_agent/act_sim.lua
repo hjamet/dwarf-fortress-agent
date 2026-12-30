@@ -19,8 +19,21 @@ function pause(params)
 end
 
 function unpause(params)
+    local dismissed = {}
+    local popups = df.global.world.status.popups
+    if popups and #popups > 0 then
+        for i = #popups - 1, 0, -1 do
+            local p = popups[i]
+            table.insert(dismissed, util.utf8(p.text or ''))
+            popups:erase(i)
+            p:delete()
+        end
+    end
     dfhack.world.SetPauseState(false)
-    return {paused = dfhack.world.ReadPauseState()}
+    return {
+        paused = dfhack.world.ReadPauseState(),
+        dismissed_popups = util.arr(dismissed),
+    }
 end
 
 function run_ticks(params)

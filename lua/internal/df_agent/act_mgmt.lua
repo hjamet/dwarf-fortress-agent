@@ -201,6 +201,7 @@ function work_detail(params)
                 u.status.labors[labor_id] = true
             end
         end
+        dfhack.units.setAutomaticProfessions(u)
         if df.global.plotinfo.equipment and df.global.plotinfo.equipment.update then
             df.global.plotinfo.equipment.update.weapon = true
         end
@@ -211,6 +212,7 @@ function work_detail(params)
                 u.status.labors[labor_id] = false
             end
         end
+        dfhack.units.setAutomaticProfessions(u)
         if df.global.plotinfo.equipment and df.global.plotinfo.equipment.update then
             df.global.plotinfo.equipment.update.weapon = true
         end
@@ -432,9 +434,26 @@ function link_lever(params)
     if not (df.building_trapst:is_instance(lever) and lever.trap_type == df.trap_type.Lever) then
         util.fail('INVALID_ARG', ('Building #%d is not a lever'):format(lid))
     end
+    local lever_pos = xyz2pos(lever.centerx, lever.centery, lever.z)
+    local mechs = {}
+    for _, it in ipairs(df.global.world.items.other.TRAPPARTS) do
+        local f = it.flags
+        if not (f.in_job or f.in_building or f.in_inventory or f.forbid or f.dump or
+                f.melt or f.trader or f.garbage_collect or f.construction) then
+            local ipos = xyz2pos(dfhack.items.getPosition(it))
+            if dfhack.maps.isValidTilePos(ipos) and dfhack.maps.canWalkBetween(lever_pos, ipos) then
+                table.insert(mechs, it)
+                if #mechs >= 2 then break end
+            end
+        end
+    end
+    if #mechs < 2 then
+        util.fail('BLOCKED', ('link_lever requires 2 free accessible mechanisms (TRAPPARTS); found %d'):format(#mechs))
+    end
+
     local job = df.job:new()
     job.job_type = df.job_type.LinkBuildingToTrigger
-    job.pos = xyz2pos(lever.centerx, lever.centery, lever.z)
+    job.pos = lever_pos
     job.flags.do_now = not not params.urgent
 
     local ref_lever = df.general_ref_building_holderst:new()
@@ -445,12 +464,10 @@ function link_lever(params)
     ref_target.building_id = target.id
     job.general_refs:insert('#', ref_target)
 
-    for _ = 1, 2 do
-        local ji = df.job_item:new()
-        ji.item_type = df.item_type.TRAPPARTS
-        ji.vector_id = df.job_item_vector_id.TRAPPARTS
-        ji.quantity = 1
-        job.job_items.elements:insert('#', ji)
+    if not dfhack.job.attachJobItem(job, mechs[1], df.job_role_type.LinkToTrigger, -1, -1) or
+       not dfhack.job.attachJobItem(job, mechs[2], df.job_role_type.LinkToTarget, -1, -1) then
+        job:delete()
+        util.fail('LUA_ERROR', 'Failed to attach mechanisms to LinkBuildingToTrigger job')
     end
 
     lever.jobs:insert('#', job)
@@ -461,6 +478,7 @@ function link_lever(params)
         lever_id = lid,
         target_id = tid,
         job_id = job.id,
+        mechanisms = {mechs[1].id, mechs[2].id},
     }
 end
 

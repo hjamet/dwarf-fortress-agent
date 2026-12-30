@@ -163,7 +163,7 @@ function stocks(params)
             s.raw.rough_gems = s.raw.rough_gems + sz
         elseif itype == df.item_type.POWDER_MISC then
             local mi = dfhack.matinfo.decode(item)
-            if mi and mi.inorganic and mi.inorganic.flags.DEEP_SPECIAL == false and mi.material and mi.material.flags.HARDENS_WITH_WATER then
+            if mi and mi:toString():lower():find('plaster') then
                 s.medical.plaster = s.medical.plaster + sz
             end
         elseif itype == df.item_type.SPLINT then

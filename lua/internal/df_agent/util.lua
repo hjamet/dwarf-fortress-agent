@@ -181,6 +181,20 @@ function unit_visible(unit)
     return tile_visible(pos)
 end
 
+-- Fair-play visible threat detector: DFHack's isDanger() skips own-civ citizens even when
+-- they visibly transform into a werebeast (NIGHT_CREATURE_*) or go Berserk. Inspects ONLY
+-- publicly visible race/mood, never hidden curses or syndromes.
+function is_visible_threat(unit)
+    if not unit then return false end
+    if dfhack.units.isDanger(unit) then return true end
+    if unit.mood == df.mood_type.Berserk then return true end
+    local race_raw = df.creature_raw.find(unit.race)
+    if race_raw and race_raw.creature_id and race_raw.creature_id:sub(1, 15) == 'NIGHT_CREATURE_' then
+        return true
+    end
+    return false
+end
+
 -- Respect disguised identities (vampires/spies): use DF's visible name only.
 function visible_unit_name(unit)
     local ok, vname = pcall(dfhack.units.getVisibleName, unit)

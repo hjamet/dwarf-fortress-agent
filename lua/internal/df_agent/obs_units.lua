@@ -888,7 +888,7 @@ function threats(params)
     local list = {}
     for _, u in ipairs(df.global.world.units.active) do
         if not dfhack.units.isDead(u) and not u.flags1.caged and
-           not u.flags1.chained and dfhack.units.isDanger(u) and
+           not u.flags1.chained and util.is_visible_threat(u) and
            util.unit_visible(u) then
             local pos = xyz2pos(dfhack.units.getPosition(u))
             local race_raw = df.creature_raw.find(u.race)
@@ -912,6 +912,8 @@ function threats(params)
                 is_great_danger = dfhack.units.isGreatDanger(u),
                 is_undead = dfhack.units.isUndead(u),
                 is_agitated = dfhack.units.isAgitated(u),
+                is_night_creature = dfhack.units.isNightCreature(u),
+                is_berserk = (u.mood == df.mood_type.Berserk),
                 is_forgotten_beast = dfhack.units.isForgottenBeast(u),
                 is_megabeast = dfhack.units.isMegabeast(u),
                 is_titan = dfhack.units.isTitan(u),

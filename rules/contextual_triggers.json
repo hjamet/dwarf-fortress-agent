@@ -168,5 +168,13 @@
       "traders_present_eq": 0
     },
     "rule": "Automne (caravane de la cité mère attendue) : vérifier l'accès au Dépôt Commercial, les stocks de bibelots/gemmes taillées dans le coffre d'artisanat et la nomination du courtier (`BROKER`) ainsi que du bureau du chef d'expédition pour le diplomate."
+  },
+  {
+    "id": "werebeast_bite_quarantine_protocol",
+    "category": "militaire",
+    "when": {
+      "injured_gt": 0
+    },
+    "rule": "Après combat contre une bête-garou (Leçon #40, 100 % fair-play) : lire le journal de combat (`reports`) sans jamais consulter les syndromes cachés ; tout citoyen mordu avec déchirure de peau/graisse/muscle doit être isolé AVANT la pleine lune (J22–J25) dans une cellule murée individuelle (terrier dédié + mur 1 tuile, ou cocon temporaire autour du lit d'infirmerie s'il reste alité), puis libéré après J26 s'il ne se transforme pas."
   }
 ]

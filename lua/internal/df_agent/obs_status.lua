@@ -120,7 +120,7 @@ local function compute_alerts()
             if dfhack.units.isInvader(u) then
                 invaders = invaders + 1
                 hostiles = hostiles + 1
-            elseif dfhack.units.isDanger(u) then
+            elseif util.is_visible_threat(u) then
                 hostiles = hostiles + 1
                 if dfhack.units.isAgitated(u) then
                     agitated = agitated + 1

@@ -510,9 +510,9 @@ def main(argv: list[str] | None = None) -> int:
             elif args.cmd == "units":
                 _print_result(client.units(group=args.group), args.as_json, formatters.format_units)
             elif args.cmd == "unit-detail":
-                _print_result(client.unit_detail(args.unit_id), True)
+                _print_result(client.unit_detail(args.unit_id), True, action="unit-detail")
             elif args.cmd == "lore":
-                _print_result(client.lore(top=args.top), args.as_json, formatters.format_lore)
+                _print_result(client.lore(top=args.top), args.as_json, formatters.format_lore, action="lore")
             elif args.cmd == "rules":
                 st = client.status()
                 ft = client.fort()

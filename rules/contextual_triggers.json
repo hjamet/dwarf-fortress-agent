@@ -28,7 +28,7 @@
     "when": {
       "chronicle_due": true
     },
-    "rule": "Chronique mensuelle due (rôle Storytelling Antigravity -> Gemini) : exécuter `df_cli.py lore` (et `unit-detail <id>` sur 1–3 protagonistes de la saison) pour sélectionner les détails humains les plus savoureux (traits, valeurs, goûts, couples/relations, appréciation par les pairs, souvenirs marquants, divinités, gravures/statues/artefacts) sans déverser toute la population en vrac, rédiger en français avec noms nains/français dans la sous-note de partie, puis `df_cli.py chronicle-mark`."
+    "rule": "Chronique mensuelle due (Storytelling Antigravity -> Gemini, directives Henri 30/12/2026) : consulter la galerie des personnages phares de la sous-note puis df_cli.py lore (et unit-detail <id> sur 1 à 3 figures clés) pour (1) maintenir un casting resserré récurrent — suivre les quelques protagonistes qui sortent vraiment du lot d'un mois sur l'autre sans présenter chaque migrant ni toute la forteresse, afin qu'Henri retienne leurs noms et suive leurs arcs ; (2) sélectionner uniquement les traits, amours, goûts, croyances ou souvenirs utiles à la scène et les tisser en justification RP des actes et réactions (zéro liste-catalogue de trois traits en présentation directe). Rédiger en français avec noms nains/français, puis df_cli.py chronicle-mark."
   },
   {
     "id": "storytelling_monumental_ambition",
@@ -176,5 +176,16 @@
       "injured_gt": 0
     },
     "rule": "Après combat contre une bête-garou (Leçon #40, 100 % fair-play) : lire le journal de combat (`reports`) sans jamais consulter les syndromes cachés ; tout citoyen mordu avec déchirure de peau/graisse/muscle doit être isolé AVANT la pleine lune (J22–J25) dans une cellule murée individuelle (terrier dédié + mur 1 tuile, ou cocon temporaire autour du lit d'infirmerie s'il reste alité), puis libéré après J26 s'il ne se transforme pas."
+  },
+  {
+    "id": "narrative_casting_and_rp_justification",
+    "category": "storytelling",
+    "when": {
+      "action_in": [
+        "lore",
+        "unit-detail"
+      ]
+    },
+    "rule": "Curation narrative (Henri, 30/12/2026) : (1) Casting resserré — ne pas chercher à parler de tous les citoyens ni à présenter chaque arrivant ; identifier les quelques personnages phares qui sortent du lot et les faire revenir dans la note d'histoire pour construire des arcs suivis. (2) Justification RP (zéro catalogue) — ne jamais accoler une liste directe de trois traits à l'apparition d'un nain ; sélectionner uniquement les traits, amours, relations ou goûts pertinents et les intégrer comme justification RP cohérente de ses actions et réactions (Gemini narre ensuite sans rien inventer)."
   }
 ]

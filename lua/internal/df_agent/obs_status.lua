@@ -102,7 +102,7 @@ local function compute_alerts()
         if u.health and u.health.flags.needs_healthcare then
             table.insert(injured, {id = u.id, name = name})
         end
-        if u.mood ~= df.mood_type.None then
+        if u.mood ~= df.mood_type.None and u.mood ~= df.mood_type.Baby then
             table.insert(moody, {
                 id = u.id,
                 name = name,

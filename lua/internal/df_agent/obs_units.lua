@@ -61,7 +61,7 @@ local function summarize_citizen(u)
         stress_cat = dfhack.units.getStressCategory(u),
         stress_val = u.status.current_soul and u.status.current_soul.personality.stress or 0,
         job = job_name or 'idle',
-        mood = (u.mood ~= df.mood_type.None) and (df.mood_type[u.mood] or tostring(u.mood)) or nil,
+        mood = (u.mood ~= df.mood_type.None and u.mood ~= df.mood_type.Baby) and (df.mood_type[u.mood] or tostring(u.mood)) or nil,
         needs = needs_flags,
         injured = (u.health and u.health.flags.needs_healthcare) or false,
         squad_id = (u.military.squad_id >= 0) and u.military.squad_id or nil,
@@ -676,7 +676,7 @@ function lore(params)
 
         local salience = (#nobles * 25) + (kills * 15) + (#core_mems * 8) + (in_fort_bonds * 12) +
                          (#pets * 6) + top_rating + (rep and math.floor(rep.warmth_score / 4) or 0) +
-                         ((u.military.squad_id >= 0) and 8 or 0) + ((u.mood ~= df.mood_type.None) and 40 or 0)
+                         ((u.military.squad_id >= 0) and 8 or 0) + ((u.mood ~= df.mood_type.None and u.mood ~= df.mood_type.Baby) and 40 or 0)
 
         local prefs = {}
         if soul then
@@ -927,7 +927,7 @@ end
 function moods(params)
     local list = {}
     for _, u in ipairs(dfhack.units.getCitizens(false, true)) do
-        if u.mood ~= df.mood_type.None then
+        if u.mood ~= df.mood_type.None and u.mood ~= df.mood_type.Baby then
             local entry = {
                 unit_id = u.id,
                 name = util.visible_unit_name(u),

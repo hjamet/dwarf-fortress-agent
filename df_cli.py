@@ -30,11 +30,22 @@ from df_agent.journal import (
 )
 from df_agent.launcher import backup_saves, launch_df
 from df_agent.rpc import DFAgentError
+from df_agent.triggers import (
+    add_or_update_trigger,
+    build_context,
+    format_triggers_block,
+    load_triggers,
+    match_triggers,
+)
 from df_agent.watch import run_wait_loop, run_watch_loop
 
 
-def _print_result(env: dict[str, Any], as_json: bool, formatter: Any = None) -> None:
+def _print_result(env: dict[str, Any], as_json: bool, formatter: Any = None, *, action: str | None = None) -> None:
     if as_json or formatter is None:
+        if action and isinstance(env, dict):
+            rules = match_triggers(build_context(action=action))
+            if rules:
+                env = {**env, "contextual_rules": rules}
         print(json.dumps(env, indent=2, ensure_ascii=False))
     else:
         print(formatter(env))
@@ -83,8 +94,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("units", help="List citizens, livestock, visitors, wildlife, ghosts, hostiles, or all")
     sp.add_argument("--group", default="citizens", choices=["citizens", "livestock", "visitors", "wildlife", "ghosts", "hostiles", "all"])
 
-    sp = sub.add_parser("unit-detail", help="Full storytelling dossier for a single unit ID")
+    sp = sub.add_parser("unit-detail", help="Full storytelling dossier for a single unit ID (strictly fair-play)")
     sp.add_argument("unit_id", type=int)
+
+    sp = sub.add_parser("lore", help="Curated fair-play storytelling dossier (pantheon, couples, reputation, artworks, spotlights, naming audit)")
+    sp.add_argument("--top", type=int, default=8, help="Number of spotlight citizens to include")
 
     sub.add_parser("threats", help="Active visible hostile units with decisive combat traits")
     sub.add_parser("moods", help="Active strange moods and workshop demands")
@@ -273,6 +287,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("zone_id", type=int)
     sp.add_argument("unit_id", type=int)
 
+    sp = sub.add_parser("rename", help="Native fair-play rename for zone, stockpile, location, squad, burrow, or unit_nickname (Dwarven/French)")
+    sp.add_argument("target_type", choices=["zone", "stockpile", "location", "squad", "burrow", "unit_nickname"])
+    sp.add_argument("target_id", type=int)
+    sp.add_argument("name")
+
+    sp = sub.add_parser("dwarf-words", help="Look up authentic Dwarven words from DF's built-in DWARF dictionary")
+    sp.add_argument("words", nargs="+")
+
     # Management & Military
     sp = sub.add_parser("order-add", help="Queue a manager work order")
     sp.add_argument("job")
@@ -396,6 +418,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("lessons", help="List recorded self-improvement lessons")
 
+    sp = sub.add_parser("rules", help="List modular conditional rules (or evaluate active rules live with --active)")
+    sp.add_argument("--active", action="store_true", help="Connect to DF and show only rules woken up right now")
+
+    sp = sub.add_parser("rule-add", help="Add or update a modular conditional rule in rules/contextual_triggers.json")
+    sp.add_argument("--id", required=True, dest="rule_id")
+    sp.add_argument("--category", required=True)
+    sp.add_argument("--when", required=True, help="JSON dict of trigger conditions (e.g. '{\"moody_gt\": 0}')")
+    sp.add_argument("--rule", required=True, help="Concise actionable rule text")
+
     return p
 
 
@@ -439,6 +470,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "lessons":
         print(json.dumps(load_lessons(), indent=2, ensure_ascii=False))
         return 0
+    if args.cmd == "rules" and not args.active:
+        print(json.dumps(load_triggers(), indent=2, ensure_ascii=False))
+        return 0
+    if args.cmd == "rule-add":
+        when_obj = json.loads(args.when)
+        res = add_or_update_trigger(
+            rule_id=args.rule_id,
+            category=args.category,
+            when=when_obj,
+            rule=args.rule,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0
 
     try:
         with DFAgentClient(host=args.host, port=args.port, timeout=args.timeout) as client:
@@ -467,6 +511,29 @@ def main(argv: list[str] | None = None) -> int:
                 _print_result(client.units(group=args.group), args.as_json, formatters.format_units)
             elif args.cmd == "unit-detail":
                 _print_result(client.unit_detail(args.unit_id), True)
+            elif args.cmd == "lore":
+                _print_result(client.lore(top=args.top), args.as_json, formatters.format_lore)
+            elif args.cmd == "rules":
+                st = client.status()
+                ft = client.fort()
+                un = client.units(group="livestock")
+                d = st["data"]
+                m = st["meta"]
+                due = False
+                if d.get("fortress_mode") and m.get("year") is not None and m.get("month") is not None:
+                    due, _ = is_chronicle_due(fortress_key(d), int(m["year"]), int(m["month"]))
+                ctx = build_context(
+                    status_data=d,
+                    meta=m,
+                    fort_data=ft["data"],
+                    units_data=un["data"],
+                    chronicle_due=due,
+                )
+                matched = match_triggers(ctx)
+                if args.as_json:
+                    print(json.dumps({"context": ctx, "triggered_rules": matched}, indent=2, ensure_ascii=False))
+                else:
+                    print(format_triggers_block(matched, english_names=ctx.get("english_names")) or "No contextual rules woken up right now.")
             elif args.cmd == "threats":
                 _print_result(client.threats(), True)
             elif args.cmd == "moods":
@@ -560,6 +627,7 @@ def main(argv: list[str] | None = None) -> int:
                         priority=args.priority, warm=args.warm, damp=args.damp, dry_run=args.dry_run,
                     ),
                     True,
+                    action="dig",
                 )
             elif args.cmd == "cancel-dig":
                 _print_result(client.cancel_dig(args.x1, args.y1, args.z1, args.x2, args.y2, args.z2), True)
@@ -597,6 +665,7 @@ def main(argv: list[str] | None = None) -> int:
                         name=args.name, max_barrels=args.barrels, max_bins=args.bins, max_wheelbarrows=args.wheelbarrows,
                     ),
                     True,
+                    action="stockpile",
                 )
             elif args.cmd == "stockpile-config":
                 _print_result(
@@ -605,6 +674,7 @@ def main(argv: list[str] | None = None) -> int:
                         name=args.name, max_barrels=args.barrels, max_bins=args.bins, max_wheelbarrows=args.wheelbarrows,
                     ),
                     True,
+                    action="stockpile-config",
                 )
             elif args.cmd == "zone":
                 loc: dict[str, Any] | None = None
@@ -614,11 +684,19 @@ def main(argv: list[str] | None = None) -> int:
                         loc["allow"] = args.allow
                     if args.profession:
                         loc["profession"] = args.profession
-                _print_result(client.zone(args.kind, args.x1, args.y1, args.z, args.x2, args.y2, name=args.name, location=loc), True)
+                _print_result(
+                    client.zone(args.kind, args.x1, args.y1, args.z, args.x2, args.y2, name=args.name, location=loc),
+                    True,
+                    action="zone",
+                )
             elif args.cmd == "assign-pasture":
                 _print_result(client.assign_pasture(args.zone_id, filter_mode=args.filter, unit_ids=args.unit_id), True)
             elif args.cmd == "assign-zone":
                 _print_result(client.assign_zone(args.zone_id, args.unit_id), True)
+            elif args.cmd == "rename":
+                _print_result(client.rename(args.target_type, args.target_id, args.name), True, action="rename")
+            elif args.cmd == "dwarf-words":
+                _print_result(client.dwarf_words(args.words), True)
             elif args.cmd == "order-add":
                 _print_result(
                     client.order_add(
@@ -627,6 +705,7 @@ def main(argv: list[str] | None = None) -> int:
                         item_type=args.item_type, item_subtype=args.item_subtype, reaction=args.reaction,
                     ),
                     True,
+                    action="order-add",
                 )
             elif args.cmd == "order-import":
                 _print_result(client.order_import(args.preset), True)
@@ -656,20 +735,24 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     parser.error("automation requires --preset OR (--plugin with --enable/--disable)")
             elif args.cmd == "burrow-box":
-                _print_result(client.burrow_box(args.name, args.x1, args.y1, args.z1, args.x2, args.y2, args.z2, mode=args.mode), True)
+                _print_result(
+                    client.burrow_box(args.name, args.x1, args.y1, args.z1, args.x2, args.y2, args.z2, mode=args.mode),
+                    True,
+                    action="burrow-box",
+                )
             elif args.cmd == "civ-alert":
                 _print_result(client.civ_alert(args.action, burrow_name=args.burrow), True)
             elif args.cmd == "squad-create":
-                _print_result(client.squad_create(args.name, args.leader_unit_id), True)
+                _print_result(client.squad_create(args.name, args.leader_unit_id), True, action="squad-create")
             elif args.cmd == "squad-assign":
                 _print_result(client.squad_assign(args.squad_id, args.unit_id, action="remove" if args.remove else "add"), True)
             elif args.cmd == "squad-order":
                 pos = {"x": args.x, "y": args.y, "z": args.z} if args.x is not None else None
                 _print_result(client.squad_order(args.squad_id, args.order, pos=pos, target_unit_ids=args.target), True)
             elif args.cmd == "trade-status":
-                _print_result(client.trade_status(), True)
+                _print_result(client.trade_status(), True, action="trade-status")
             elif args.cmd == "trade-broker":
-                _print_result(client.trade_broker(request=not args.cancel, anyone=True if args.anyone else None), True)
+                _print_result(client.trade_broker(request=not args.cancel, anyone=True if args.anyone else None), True, action="trade-broker")
             elif args.cmd == "trade-bring":
                 _print_result(
                     client.trade_bring(
@@ -679,9 +762,10 @@ def main(argv: list[str] | None = None) -> int:
                         request_broker=not args.no_broker,
                     ),
                     True,
+                    action="trade-bring",
                 )
             elif args.cmd == "trade-execute":
-                _print_result(client.trade_execute(args.buy, args.sell), True)
+                _print_result(client.trade_execute(args.buy, args.sell), True, action="trade-execute")
             elif args.cmd == "lua":
                 _print_result(client.lua(args.code), True)
             elif args.cmd == "cmd":

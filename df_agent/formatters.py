@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .journal import fortress_key, is_chronicle_due
+from .triggers import build_context, detect_english_names, format_triggers_block, match_triggers
 
 
 def format_status(env: dict[str, Any]) -> str:
@@ -18,7 +19,7 @@ def format_status(env: dict[str, Any]) -> str:
         return "\n".join(lines)
 
     state = "PAUSED" if m.get("paused") else "RUNNING"
-    name = d.get("site_name_en") or d.get("site_name") or "(unnamed)"
+    name = d.get("site_name") or d.get("site_name_en") or "(unnamed)"
     lines.append(
         f"Fort: {name} [{d.get('save_folder')}] | Year {m.get('year')} {m.get('season')} "
         f"M{m.get('month')}/D{m.get('day')} (tick {m.get('frame_counter')}) | {state} | "
@@ -55,15 +56,21 @@ def format_status(env: dict[str, Any]) -> str:
     lines.append("Alerts: " + (" | ".join(alert_bits) if alert_bits else "none"))
     if d.get("popups"):
         lines.append("Popups: " + " | ".join(str(p) for p in d["popups"]))
+    chronicle_due = False
     fkey = fortress_key(d)
     if m.get("year") is not None and m.get("month") is not None:
         due, prev_ym = is_chronicle_due(fkey, int(m["year"]), int(m["month"]))
+        chronicle_due = due
         if due:
             prev_s = f"Y{prev_ym[0]} M{prev_ym[1]}" if prev_ym else "never"
             lines.append(
                 f"Chronicle Reminder: MONTHLY DUE for Year {m.get('year')} {m.get('season')} M{m.get('month')} "
                 f"(last: {prev_s}) -> save & update Obsidian chronicle, then run 'df_cli.py chronicle-mark'"
             )
+    ctx = build_context(action="status", status_data=d, meta=m, chronicle_due=chronicle_due)
+    triggered = match_triggers(ctx)
+    if triggered:
+        lines.append(format_triggers_block(triggered))
     return "\n".join(lines)
 
 
@@ -169,6 +176,10 @@ def format_fort(env: dict[str, Any]) -> str:
         + (", ".join(f"{n['code']}={n['holder']}" for n in d["nobles"] if n["holder"] != "vacant") or "none appointed"),
         "Plugins ON: " + (", ".join(k for k, v in sorted(d["plugins"].items()) if v) or "none"),
     ]
+    ctx = build_context(action="fort", fort_data=d)
+    triggered = match_triggers(ctx)
+    if triggered:
+        lines.append(format_triggers_block(triggered, english_names=ctx.get("english_names")))
     return "\n".join(lines)
 
 
@@ -272,4 +283,97 @@ def format_wait(res: dict[str, Any]) -> str:
         for it in shown[:10]:
             pos = f" @({it['pos']['x']},{it['pos']['y']},{it['pos']['z']})" if it.get("pos") else ""
             lines.append(f"  #{it['id']} [{it['category']}] {it['text']}{pos}")
+    ctx = build_context(action="wait", wait_res=res)
+    triggered = match_triggers(ctx)
+    if triggered:
+        lines.append(format_triggers_block(triggered))
+    return "\n".join(lines)
+
+
+def format_lore(env: dict[str, Any]) -> str:
+    d = env["data"]
+    f = d.get("fortress", {})
+    lines = [
+        f"Lore Dossier: {f.get('site_name_native') or '(unnamed)'} ({f.get('fort_entity_native') or ''}) | "
+        f"{f.get('citizens_count', 0)} citizens",
+    ]
+    pan = d.get("pantheon") or []
+    if pan:
+        top_gods = ", ".join(
+            f"{g['name']} ({'/'.join(g.get('spheres', []))}, {g['worshippers']} fidèles)"
+            for g in pan[:5]
+        )
+        lines.append(f"Pantheon: {top_gods}")
+    couples = d.get("couples") or []
+    if couples:
+        lines.append(
+            "Couples: " + "; ".join(f"{c['a']} <-> {c['b']} ({c['kind']})" for c in couples)
+        )
+    fams = d.get("families") or []
+    if fams:
+        lines.append(
+            "Families: " + "; ".join(f"{r['a']} ({r['kind']}) {r['b']}" for r in fams[:6])
+        )
+    rivals = d.get("rivalries") or []
+    if rivals:
+        lines.append(
+            "Rivalries: " + "; ".join(f"{r['a']} vs {r['b']}" for r in rivals[:6])
+        )
+    friends = d.get("friendships") or []
+    if friends:
+        lines.append(
+            "Friendships: " + "; ".join(f"{r['a']} & {r['b']}" for r in friends[:6])
+        )
+    pets = d.get("pet_bonds") or []
+    if pets:
+        lines.append(
+            f"Pet bonds ({len(pets)}): "
+            + "; ".join(f"{p['owner']} -> {p['pet_race']} {p['pet_name']}".strip() for p in pets[:6])
+        )
+    stars = d.get("peer_stars") or []
+    if stars:
+        lines.append(
+            "Peer Reputation Stars: "
+            + "; ".join(
+                f"{s['name']} (connu de {s['known_by']}, amour={s['avg_love']}, respect={s['avg_respect']}, confiance={s['avg_trust']})"
+                for s in stars[:5]
+            )
+        )
+    art = d.get("artworks") or {}
+    art_bits = []
+    if art.get("artifacts"):
+        art_bits.append("Artifacts: " + "; ".join(f"{a['name_native']} ({a['description']})" for a in art["artifacts"]))
+    if art.get("statues"):
+        art_bits.append("Statues: " + "; ".join(f"#{s['building_id']} {s['description']}" for s in art["statues"][:6]))
+    if art.get("slabs"):
+        art_bits.append("Slabs: " + "; ".join(f"#{s['building_id']} {s['description']}" for s in art["slabs"][:4]))
+    art_bits.append(f"Engravings={art.get('engravings_count', 0)}")
+    lines.append("Artworks: " + " | ".join(art_bits))
+
+    spots = d.get("spotlights") or []
+    if spots:
+        lines.append(f"Spotlight Citizens ({len(spots)}):")
+        for sc in spots:
+            tr = ", ".join(f"{t['trait']}:{t['score']}" for t in (sc.get("salient_traits") or [])[:3])
+            vl = ", ".join(f"{v['value']}:{v['strength']:+d}" for v in (sc.get("salient_values") or [])[:2])
+            pr = ", ".join(f"{p['type']}={p['value']}" for p in (sc.get("preferences") or [])[:2])
+            rep = sc.get("peer_reputation") or {}
+            rep_s = f" pairs={rep.get('known_by', 0)}(warmth={rep.get('warmth_score', 0)})" if rep else ""
+            lines.append(
+                f"  #{sc['id']} {sc['name']} ({sc['profession']}, {sc['age']}a, stress={sc['stress_cat']}{rep_s})"
+                f" | traits=[{tr}] | vals=[{vl}] | prefs=[{pr}]"
+            )
+            for cm in sc.get("life_changing_memories") or []:
+                ch = ""
+                if cm.get("changed_facet"):
+                    ch = f" {cm['changed_facet']} {cm['facet_old']}->{cm['facet_new']}"
+                elif cm.get("changed_value"):
+                    ch = f" {cm['changed_value']} {cm['value_old']}->{cm['value_new']}"
+                lines.append(f"      core_memory Y{cm.get('year')}: {cm.get('emotion')}/{cm.get('thought')}{ch}")
+
+    english = detect_english_names(named_places=d.get("named_places"))
+    ctx = build_context(action="lore", lore_data=d)
+    triggered = match_triggers(ctx)
+    if triggered:
+        lines.append(format_triggers_block(triggered, english_names=english))
     return "\n".join(lines)

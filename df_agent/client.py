@@ -61,6 +61,9 @@ class DFAgentClient:
     def unit_detail(self, unit_id: int) -> dict[str, Any]:
         return self.call("unit_detail", {"unit_id": unit_id})
 
+    def lore(self, top: int = 8) -> dict[str, Any]:
+        return self.call("lore", {"top": top})
+
     def threats(self) -> dict[str, Any]:
         return self.call("threats", {})
 
@@ -328,6 +331,12 @@ class DFAgentClient:
 
     def assign_zone(self, zone_id: int, unit_id: int) -> dict[str, Any]:
         return self.call("assign_zone", {"zone_id": zone_id, "unit_id": unit_id})
+
+    def rename(self, target_type: str, target_id: int, name: str) -> dict[str, Any]:
+        return self.call("rename", {"target_type": target_type, "id": target_id, "name": name})
+
+    def dwarf_words(self, words: list[str]) -> dict[str, Any]:
+        return self.call("dwarf_words", {"words": words})
 
     # --- Management & Military ---
     def order_add(

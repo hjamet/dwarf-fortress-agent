@@ -569,7 +569,7 @@ def run_wait_loop(
         "wake_reason": wake_reason,
         "elapsed_seconds": round(time.monotonic() - t_start, 2),
         "ticks_advanced": (end_year - start_ym[0]) * TICKS_PER_DF_YEAR + (end_tick - start_tick),
-        "fort": d_end.get("site_name_en") or d_end.get("site_name") or "",
+        "fort": d_end.get("site_name") or d_end.get("site_name_en") or "",
         "save_folder": d_end.get("save_folder", ""),
         "fps_cap": fps_cap,
         "recommended_notification_timeout_s": int((2 * TICKS_PER_DF_MONTH) / fps_cap),

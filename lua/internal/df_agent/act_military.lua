@@ -23,7 +23,7 @@ function burrow_box(params)
         burrow = df.burrow:new()
         burrow.id = df.global.plotinfo.burrows.next_id
         df.global.plotinfo.burrows.next_id = df.global.plotinfo.burrows.next_id + 1
-        burrow.name = name
+        burrow.name = util.df_str(name)
         df.global.plotinfo.burrows.list:insert('#', burrow)
         created = true
     end
@@ -163,7 +163,8 @@ function squad_create(params)
     if not squad then
         util.fail('LUA_ERROR', 'dfhack.military.makeSquad returned nil')
     end
-    squad.name.nickname = name
+    squad.alias = util.df_str(name)
+    squad.name.nickname = ''
     dfhack.military.addToSquad(leader.id, squad.id, 0)
 
     return {

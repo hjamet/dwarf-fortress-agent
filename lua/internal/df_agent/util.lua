@@ -16,9 +16,41 @@ function fail(code, msg)
     error('DFAGENT_ERR:' .. tostring(code) .. ':' .. tostring(msg), 0)
 end
 
+local function is_valid_utf8(s)
+    local i, len = 1, #s
+    while i <= len do
+        local b1 = s:byte(i)
+        if b1 < 0x80 then
+            i = i + 1
+        elseif b1 >= 0xC2 and b1 <= 0xDF then
+            local b2 = s:byte(i + 1)
+            if not b2 or b2 < 0x80 or b2 > 0xBF then return false end
+            i = i + 2
+        elseif b1 >= 0xE0 and b1 <= 0xEF then
+            local b2, b3 = s:byte(i + 1, i + 2)
+            if not b2 or not b3 or b2 < 0x80 or b2 > 0xBF or b3 < 0x80 or b3 > 0xBF then return false end
+            if (b1 == 0xE0 and b2 < 0xA0) or (b1 == 0xED and b2 >= 0xA0) then return false end
+            i = i + 3
+        elseif b1 >= 0xF0 and b1 <= 0xF4 then
+            local b2, b3, b4 = s:byte(i + 1, i + 3)
+            if not b2 or not b3 or not b4 or b2 < 0x80 or b2 > 0xBF or b3 < 0x80 or b3 > 0xBF or b4 < 0x80 or b4 > 0xBF then return false end
+            if (b1 == 0xF0 and b2 < 0x90) or (b1 == 0xF4 and b2 >= 0x90) then return false end
+            i = i + 4
+        else
+            return false
+        end
+    end
+    return true
+end
+
 function utf8(s)
     if s == nil then return '' end
     local str = tostring(s)
+    -- Idempotent: if already valid UTF-8 (all CP437 accented letters are 0x80..0xA5 < 0xC2),
+    -- never double-convert through dfhack.df2utf.
+    if is_valid_utf8(str) then
+        return str
+    end
     -- Preserve ASCII control whitespace (\n, \r, \t) before DF CP437 conversion
     local parts = {}
     local i = 1
@@ -37,6 +69,25 @@ function utf8(s)
         end
     end
     return table.concat(parts)
+end
+
+-- Convert UTF-8 string (French accents, Dwarven diacritics) into DF's native CP437 encoding.
+function df_str(s)
+    if s == nil then return '' end
+    local str = tostring(s)
+    local ok, converted = pcall(dfhack.utf2df, str)
+    if ok and converted then
+        return converted
+    end
+    return str
+end
+
+-- Fair-play guard: returns true if a unit currently assumes a disguised/fake identity
+-- (e.g. vampire, spy, or covert agent), so callers never leak hidden historical figure secrets.
+function is_disguised_unit(unit)
+    if not unit then return false end
+    local ok, ident = pcall(dfhack.units.getIdentity, unit)
+    return ok and ident ~= nil
 end
 
 function require_fort()

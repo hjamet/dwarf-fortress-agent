@@ -96,6 +96,7 @@ local handlers = {
     alerts = {fn = mods.obs_status.alerts, require_fort = true},
     units = {fn = mods.obs_units.units, require_fort = true},
     unit_detail = {fn = mods.obs_units.unit_detail, require_fort = true},
+    lore = {fn = mods.obs_units.lore, require_fort = true},
     threats = {fn = mods.obs_units.threats, require_fort = true},
     moods = {fn = mods.obs_units.moods, require_fort = true},
     stocks = {fn = mods.obs_economy.stocks, require_fort = true},
@@ -130,6 +131,8 @@ local handlers = {
     zone = {fn = mods.act_zones.zone, require_fort = true},
     assign_pasture = {fn = mods.act_zones.assign_pasture, require_fort = true},
     assign_zone = {fn = mods.act_zones.assign_zone, require_fort = true},
+    rename = {fn = mods.act_zones.rename, require_fort = true},
+    dwarf_words = {fn = mods.act_zones.dwarf_words, require_fort = false},
 
     -- Work Orders, Nobles, Levers & DFHack Helpers
     order_add = {fn = mods.act_mgmt.order_add, require_fort = true},

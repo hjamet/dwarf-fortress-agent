@@ -103,7 +103,7 @@ function stockpile(params)
                 local lib_name = preset:startswith('library/') and preset or ('library/' .. preset)
                 stockpiles_plugin.import_settings(lib_name, {id = sp.id, mode = 'set'})
             end
-            if params.name then sp.name = tostring(params.name) end
+            if params.name then sp.name = util.df_str(params.name) end
             if params.max_barrels ~= nil then sp.storage.max_barrels = util.req_int(params, 'max_barrels') end
             if params.max_bins ~= nil then sp.storage.max_bins = util.req_int(params, 'max_bins') end
             if params.max_wheelbarrows ~= nil then sp.storage.max_wheelbarrows = util.req_int(params, 'max_wheelbarrows') end
@@ -137,7 +137,7 @@ function stockpile_config(params)
     if not df.building_stockpilest:is_instance(sp) then
         util.fail('INVALID_ARG', ('Building #%d is not a stockpile'):format(id))
     end
-    if params.name ~= nil then sp.name = tostring(params.name) end
+    if params.name ~= nil then sp.name = util.df_str(params.name) end
     if params.max_barrels ~= nil then sp.storage.max_barrels = util.req_int(params, 'max_barrels') end
     if params.max_bins ~= nil then sp.storage.max_bins = util.req_int(params, 'max_bins') end
     if params.max_wheelbarrows ~= nil then sp.storage.max_wheelbarrows = util.req_int(params, 'max_wheelbarrows') end
@@ -168,7 +168,7 @@ function zone(params)
 
     local props = {}
     if params.name then
-        table.insert(props, ('name="%s"'):format(tostring(params.name):gsub('"', '')))
+        table.insert(props, ('name="%s"'):format(util.df_str(params.name):gsub('"', '')))
     end
     if kind == 'pond' then
         table.insert(props, 'pond=true')
@@ -320,4 +320,149 @@ function assign_zone(params)
         assigned_unit_id = z.assigned_unit_id,
         unit_name = util.visible_unit_name(u),
     }
+end
+
+local function clear_language_name_words(lname)
+    for i = 0, #lname.words - 1 do
+        lname.words[i] = -1
+    end
+    for i = 0, #lname.parts_of_speech - 1 do
+        lname.parts_of_speech[i] = -1
+    end
+    lname.nickname = ''
+end
+
+-- Fair-play native renaming for zones, stockpiles, site locations (taverns/temples/hospitals/libraries),
+-- military squads, burrows, and citizen nicknames. Supports accented French & Dwarven strings via CP437.
+function rename(params)
+    local target_type = util.req_str(params, 'target_type'):lower()
+    local target_id = util.req_int(params, 'id')
+    local new_name = util.req_str(params, 'name')
+    local encoded = util.df_str(new_name)
+
+    if target_type == 'zone' then
+        local z = util.resolve_building(target_id)
+        if not df.building_civzonest:is_instance(z) then
+            util.fail('INVALID_ARG', ('Building #%d is not an activity zone'):format(target_id))
+        end
+        local old = util.utf8(z.name)
+        z.name = encoded
+        return {target_type = 'zone', id = z.id, old_name = old, name = util.utf8(z.name)}
+
+    elseif target_type == 'stockpile' then
+        local sp = util.resolve_building(target_id)
+        if not df.building_stockpilest:is_instance(sp) then
+            util.fail('INVALID_ARG', ('Building #%d is not a stockpile'):format(target_id))
+        end
+        local old = util.utf8(sp.name)
+        sp.name = encoded
+        return {target_type = 'stockpile', id = sp.id, old_name = old, name = util.utf8(sp.name)}
+
+    elseif target_type == 'location' then
+        local site = dfhack.world.getCurrentSite()
+        if not site then util.fail('NO_FORT', 'Current site not found') end
+        local loc = utils.binsearch(site.buildings, target_id, 'id')
+        if not loc then
+            util.fail('NOT_FOUND', ('Site location #%d not found'):format(target_id))
+        end
+        local old_nat = util.readable_name(loc.name, false)
+        local old_en = util.readable_name(loc.name, true)
+        clear_language_name_words(loc.name)
+        loc.name.first_name = encoded
+        loc.name.has_name = true
+        return {
+            target_type = 'location',
+            id = loc.id,
+            old_name_native = old_nat,
+            old_name_en = old_en,
+            name = util.readable_name(loc.name, false),
+        }
+
+    elseif target_type == 'squad' then
+        local sq = df.squad.find(target_id)
+        if not sq then
+            util.fail('NOT_FOUND', ('Squad #%d not found'):format(target_id))
+        end
+        local old = util.utf8(dfhack.military.getSquadName(sq.id))
+        sq.alias = encoded
+        sq.name.nickname = ''
+        return {
+            target_type = 'squad',
+            id = sq.id,
+            old_name = old,
+            name = util.utf8(dfhack.military.getSquadName(sq.id)),
+        }
+
+    elseif target_type == 'burrow' then
+        local target_bw = nil
+        for _, bw in ipairs(df.global.plotinfo.burrows.list) do
+            if bw.id == target_id then
+                target_bw = bw
+                break
+            end
+        end
+        if not target_bw then
+            util.fail('NOT_FOUND', ('Burrow #%d not found'):format(target_id))
+        end
+        local old = util.utf8(target_bw.name)
+        target_bw.name = encoded
+        return {target_type = 'burrow', id = target_bw.id, old_name = old, name = util.utf8(target_bw.name)}
+
+    elseif target_type == 'unit_nickname' then
+        local u = util.resolve_unit(target_id)
+        if not dfhack.units.isCitizen(u) and not dfhack.units.isFortControlled(u) then
+            util.fail('INVALID_ARG', ('Unit #%d is not a citizen or fort-controlled animal'):format(target_id))
+        end
+        local old = util.visible_unit_name(u)
+        dfhack.units.setNickname(u, encoded)
+        return {
+            target_type = 'unit_nickname',
+            id = u.id,
+            old_name = old,
+            name = util.visible_unit_name(u),
+        }
+    else
+        util.fail('INVALID_ARG', 'rename target_type must be zone|stockpile|location|squad|burrow|unit_nickname')
+    end
+end
+
+-- Lookup authentic Dwarven words from DF's built-in DWARF translation raws for lore-rich naming.
+function dwarf_words(params)
+    local queries = params.words
+    if type(queries) ~= 'table' or #queries == 0 then
+        util.fail('INVALID_ARG', 'dwarf_words requires a non-empty "words" array')
+    end
+    local dtr = nil
+    for _, tr in ipairs(df.global.world.raws.language.translations) do
+        if tr.name == 'DWARF' then
+            dtr = tr
+            break
+        end
+    end
+    if not dtr then
+        util.fail('NO_WORLD', 'DWARF language translation table not loaded')
+    end
+
+    local results = {}
+    local raw_words = df.global.world.raws.language.words
+    for _, q in ipairs(queries) do
+        local q_upper = tostring(q):upper()
+        local exact, partial = nil, {}
+        for i, w in ipairs(raw_words) do
+            local key = tostring(w.word)
+            local dw = util.utf8(dtr.words[i].value)
+            if key == q_upper then
+                exact = {english = key, dwarven = dw}
+                break
+            elseif key:find(q_upper, 1, true) and #partial < 5 then
+                table.insert(partial, {english = key, dwarven = dw})
+            end
+        end
+        table.insert(results, {
+            query = tostring(q),
+            exact = exact,
+            matches = util.arr(partial),
+        })
+    end
+    return {results = util.arr(results)}
 end

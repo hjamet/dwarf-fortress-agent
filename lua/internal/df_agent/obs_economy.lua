@@ -356,7 +356,7 @@ function fort(params)
             loc_desc = {
                 location_id = z.location_id,
                 type = tostring(ab._type),
-                name = util.readable_name(ab.name, true),
+                name = util.readable_name(ab.name, false),
             }
         end
         table.insert(zones, {
@@ -465,7 +465,7 @@ function fort(params)
                     if hf and hf.unit_id >= 0 then
                         local u = df.unit.find(hf.unit_id)
                         holder_unit_id = hf.unit_id
-                        holder_name = u and util.utf8(dfhack.units.getReadableName(u)) or util.readable_name(hf.name, true)
+                        holder_name = u and util.visible_unit_name(u) or util.readable_name(hf.name, false)
                     end
                 end
                 table.insert(nobles, {

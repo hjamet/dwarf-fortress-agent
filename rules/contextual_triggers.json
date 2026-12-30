@@ -1,0 +1,172 @@
+[
+  {
+    "id": "naming_dwarven_or_french",
+    "category": "nommage",
+    "when": {
+      "action_in": [
+        "zone",
+        "stockpile",
+        "stockpile-config",
+        "squad-create",
+        "burrow-box",
+        "rename"
+      ]
+    },
+    "rule": "Convention de nommage (Henri, 30/12/2026) : éviter tout nom anglais. Utiliser exclusivement un nom nain authentique (`df_cli.py dwarf-words <mots>`) ou un nom français évocateur pour chaque salle, taverne, temple, caserne, crypte, pâturage, réserve, escouade, terrier ou surnom."
+  },
+  {
+    "id": "cleanup_english_names",
+    "category": "nommage",
+    "when": {
+      "has_english_names": true
+    },
+    "rule": "Noms anglais détectés dans la forteresse : renommer progressivement ces zones, lieux (taverne/temple/infirmerie), réserves, escouades ou terriers en noms nains authentiques (`df_cli.py dwarf-words`) ou français évocateurs via `df_cli.py rename <type> <id> \"<nom>\"`."
+  },
+  {
+    "id": "chronicle_storytelling_curation",
+    "category": "storytelling",
+    "when": {
+      "chronicle_due": true
+    },
+    "rule": "Chronique mensuelle due (rôle Storytelling Antigravity -> Gemini) : exécuter `df_cli.py lore` (et `unit-detail <id>` sur 1–3 protagonistes de la saison) pour sélectionner les détails humains les plus savoureux (traits, valeurs, goûts, couples/relations, appréciation par les pairs, souvenirs marquants, divinités, gravures/statues/artefacts) sans déverser toute la population en vrac, rédiger en français avec noms nains/français dans la sous-note de partie, puis `df_cli.py chronicle-mark`."
+  },
+  {
+    "id": "storytelling_monumental_ambition",
+    "category": "architecture",
+    "when": {
+      "citizens_ge": 20,
+      "drinks_per_citizen_ge": 8,
+      "invaders_eq": 0,
+      "hostiles_eq": 0
+    },
+    "rule": "Forteresse prospère et en paix : mission centrale de Storytelling ! Concevoir des lieux grandioses et mémorables (halls lissés et gravés `dig smooth`/`engrave`, temple dédié à la divinité principale de `df_cli.py lore`, grande taverne, bibliothèque, crypte monumentale, statues commémoratives en métal noble, ponts) et créer des dynamiques RP 100 % natives."
+  },
+  {
+    "id": "strange_mood_fair_play",
+    "category": "survie",
+    "when": {
+      "moody_gt": 0
+    },
+    "rule": "Humeur étrange active (100 % fair-play, jamais consulter les exigences cachées) : vérifier que tous les ateliers revendicables existent (verre + sable, poterie, maroquinerie, tailleur, facteur d'arcs, boucherie, tannerie, forge, joaillerie, artisanat, menuiserie, maçonnerie, métier à tisser) et approvisionner en préventif verre brut, gemmes, os, cuir, tissu, soie et lingots."
+  },
+  {
+    "id": "caravan_trade_protocol",
+    "category": "commerce",
+    "when": {
+      "traders_present_gt": 0
+    },
+    "rule": "Caravane marchande présente (Leçons #25/#26/#32) : inspecter `trade-status`, acheminer les caisses via `trade-bring` (zéro objet ni caisse en bois face aux Elfes !), convoquer le courtier via `trade-broker` (qui crée le vrai job `TradeAtDepot`) et exécuter `trade-execute` uniquement avec courtier physiquement présent et bénéfice marchand >= 25 %."
+  },
+  {
+    "id": "caravan_trade_actions",
+    "category": "commerce",
+    "when": {
+      "action_in": [
+        "trade-status",
+        "trade-bring",
+        "trade-broker",
+        "trade-execute"
+      ]
+    },
+    "rule": "Rappel commerce fair-play (Leçons #25/#26/#32) : contre une caravane elfique, exclure impérativement tout objet ou caisse en bois ; toujours laisser >= 25 % de bénéfice aux marchands ; vérifier après vente que le dépôt a bien libéré les achats au sol."
+  },
+  {
+    "id": "drink_brewing_low",
+    "category": "economie",
+    "when": {
+      "drinks_per_citizen_lt": 6
+    },
+    "rule": "Boissons basses (< 6 par citoyen, Leçon #15) : vérifier `empty_barrels` et `empty_pots` dans `df_cli.py stocks` ; plafonner `max_barrels` des réserves de nourriture (`stockpile-config`) pour ne pas affamer la brasserie, puis relancer jarres en pierre (`rock_pot`) et brassage (`brew_plant`)."
+  },
+  {
+    "id": "unpastured_grazers",
+    "category": "survie",
+    "when": {
+      "unpastured_grazers_gt": 0
+    },
+    "rule": "Herbivores non pâturés détectés : les affecter immédiatement à un pâturage herbeux en surface (`assign-pasture <zone_id> --filter all_grazers`) et répartir le troupeau sur un second pâturage si la densité menace l'herbe."
+  },
+  {
+    "id": "manager_office_pop_20",
+    "category": "organisation",
+    "when": {
+      "citizens_ge": 18,
+      "unvalidated_orders_gt": 0
+    },
+    "rule": "Ordres de gestionnaire non validés à population >= 18 (Leçons #12/#13/#27) : dès 20 citoyens, DF exige que le Bureau (`Office`) soit explicitement attribué au `MANAGER` via `assign-zone <zone_id> <manager_unit_id>` (et qu'une chaise y soit posée)."
+  },
+  {
+    "id": "invaders_or_hostiles_defense",
+    "category": "militaire",
+    "when": {
+      "invaders_gt": 0
+    },
+    "rule": "Envahisseurs détectés : passer en analyse tactique (`df_cli.py threats`), sonner l'alerte civile (`civ-alert sound`), actionner le levier du pont-levis (`pull-lever`) une fois les civils à l'abri, et coordonner les escouades (`squad-order`) avec ralenti combat automatique."
+  },
+  {
+    "id": "hostiles_present_watch",
+    "category": "militaire",
+    "when": {
+      "hostiles_gt": 0,
+      "invaders_eq": 0
+    },
+    "rule": "Créatures hostiles visibles : inspecter `df_cli.py threats` (traits `FLIER`/`TRAPAVOID`/`BUILDINGDESTROYER`) pour évaluer s'il s'agit de faune agitée mineure ou d'une menace réelle nécessitant l'escouade ou le terrier civil."
+  },
+  {
+    "id": "ghost_memorial_protocol",
+    "category": "survie",
+    "when": {
+      "ghosts_gt": 0
+    },
+    "rule": "Fantôme actif : graver immédiatement une stèle commémorative (`slab` + gravure au Craftsdwarf) ou inhumer le défunt dans un cercueil de la crypte pour apaiser le fantôme avant toute attaque."
+  },
+  {
+    "id": "stranded_dwarf_rescue",
+    "category": "survie",
+    "when": {
+      "stranded_groups_gt": 0
+    },
+    "rule": "Citoyen(s) bloqué(s) détecté(s) (`stranded_groups > 0`) : inspecter la position sur `units` et `slice <z>` (souvent perché dans un arbre ou coincé de l'autre côté d'une rivière), puis bâtir un escalier en bois ou un pont de sauvetage immédiatement."
+  },
+  {
+    "id": "injured_hospital_protocol",
+    "category": "survie",
+    "when": {
+      "injured_gt": 0
+    },
+    "rule": "Citoyen(s) blessé(s) : vérifier que l'infirmerie dispose de lits, tables, coffres, eau (puits), savon, fil, tissu, attelles et béquilles, et qu'un médecin-chef (`CHIEF_MEDICAL_DWARF`) est nommé."
+  },
+  {
+    "id": "dig_stairs_and_aquifer_guard",
+    "category": "construction",
+    "when": {
+      "action": "dig"
+    },
+    "rule": "Rappel excavation (Leçon #9) : toujours désigner les escaliers (`updownstair`) APRÈS les salles (un `dig mine` par-dessus écrase les escaliers), et sonder le sous-sol un seul niveau Z à la fois en présence d'un aquifère (`--damp` uniquement sur puits préparé à colmater)."
+  },
+  {
+    "id": "work_order_syntax_guard",
+    "category": "outillage",
+    "when": {
+      "action": "order-add"
+    },
+    "rule": "Rappel ordres DF v53 (Leçons #7/#16/#20) : privilégier les alias intégrés (`brew_plant`, `rock_pot`, `bin`, `mechanisms`, `rock_craft`, `wood_coffin`, `statue`, `slab`) ; pour tout ordre pierre brut, utiliser `--material INORGANIC` (jamais `stone`)."
+  },
+  {
+    "id": "popup_pause_story_read",
+    "category": "storytelling",
+    "when": {
+      "popups_gt": 0
+    },
+    "rule": "Popup modal DF actif (Leçons #24/#29) : lire et consigner le texte de l'événement pour la chronique avant d'appeler `df_cli.py unpause` (qui referme automatiquement les popups)."
+  },
+  {
+    "id": "autumn_caravan_readiness",
+    "category": "commerce",
+    "when": {
+      "season": "Autumn",
+      "traders_present_eq": 0
+    },
+    "rule": "Automne (caravane de la cité mère attendue) : vérifier l'accès au Dépôt Commercial, les stocks de bibelots/gemmes taillées dans le coffre d'artisanat et la nomination du courtier (`BROKER`) ainsi que du bureau du chef d'expédition pour le diplomate."
+  }
+]

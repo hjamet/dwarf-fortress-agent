@@ -182,10 +182,45 @@ function squad_assign(params)
     if not sq then util.fail('NOT_FOUND', ('Squad #%d not found'):format(squad_id)) end
     local u = util.resolve_unit(unit_id)
 
+    local slot = nil
     if action == 'add' then
-        local ok = dfhack.military.addToSquad(u.id, sq.id, -1)
-        if not ok then
-            util.fail('BLOCKED', ('Could not add unit #%d to squad #%d (full or ineligible)'):format(unit_id, squad_id))
+        -- DFHack v53 addToSquad requires an explicit non-negative slot index (-1 fails).
+        -- Try slot 0 only when vacant and compatible with leader_assignment, else first open slot 1..9.
+        local candidate_slots = {}
+        if #sq.positions > 0 and sq.positions[0].occupant == -1 then
+            local ent = df.global.plotinfo.main.fortress_entity
+            if ent and sq.leader_assignment >= 0 then
+                for _, a in ipairs(ent.positions.assignments) do
+                    if a.id == sq.leader_assignment then
+                        if a.histfig < 0 then
+                            a.histfig = u.hist_figure_id
+                        end
+                        if a.histfig == u.hist_figure_id then
+                            table.insert(candidate_slots, 0)
+                        end
+                        break
+                    end
+                end
+            end
+        end
+        for i = 1, #sq.positions - 1 do
+            if sq.positions[i].occupant == -1 then
+                table.insert(candidate_slots, i)
+            end
+        end
+        if #candidate_slots == 0 then
+            util.fail('BLOCKED', ('Squad #%d has no open slot for unit #%d'):format(squad_id, unit_id))
+        end
+        local added = false
+        for _, cand in ipairs(candidate_slots) do
+            if dfhack.military.addToSquad(u.id, sq.id, cand) then
+                slot = cand
+                added = true
+                break
+            end
+        end
+        if not added then
+            util.fail('BLOCKED', ('Could not add unit #%d to squad #%d (ineligible)'):format(unit_id, squad_id))
         end
     elseif action == 'remove' then
         local ok = dfhack.military.removeFromSquad(u.id)
@@ -199,6 +234,7 @@ function squad_assign(params)
     return {
         squad_id = sq.id,
         unit_id = u.id,
+        slot = slot,
         action = action,
         unit_name = util.utf8(dfhack.units.getReadableName(u)),
     }

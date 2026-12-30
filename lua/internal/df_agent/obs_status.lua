@@ -223,6 +223,14 @@ function status(params)
     local reports = df.global.world.status.reports
     local latest_report_id = (#reports > 0) and reports[#reports - 1].id or -1
 
+    local active_popups = {}
+    local popups = df.global.world.status.popups
+    if popups and #popups > 0 then
+        for i = 0, #popups - 1 do
+            table.insert(active_popups, util.utf8(popups[i].text or ''))
+        end
+    end
+
     local cam = df.global.world.viewport.corner
     data.save_folder = util.utf8(dfhack.world.ReadWorldFolder())
     data.site_name = site and util.readable_name(site.name, false) or ''
@@ -236,6 +244,7 @@ function status(params)
     data.follow_unit = df.global.plotinfo.follow_unit
     data.spectate_enabled = spectate_on
     data.latest_report_id = latest_report_id
+    data.popups = util.arr(active_popups)
     data.kpis = {
         citizens = #citizens,
         adults = adults,

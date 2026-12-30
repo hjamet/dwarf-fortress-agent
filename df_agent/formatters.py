@@ -53,6 +53,8 @@ def format_status(env: dict[str, Any]) -> str:
     if a.get("starving_jobs"):
         alert_bits.append(f"starving_jobs={','.join(a['starving_jobs'][:5])}")
     lines.append("Alerts: " + (" | ".join(alert_bits) if alert_bits else "none"))
+    if d.get("popups"):
+        lines.append("Popups: " + " | ".join(str(p) for p in d["popups"]))
     fkey = fortress_key(d)
     if m.get("year") is not None and m.get("month") is not None:
         due, prev_ym = is_chronicle_due(fkey, int(m["year"]), int(m["month"]))

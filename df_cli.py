@@ -78,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("show-window", help="Verify the visible Dwarf Fortress window is open and unminimized (optionally bring to front)")
     sp.add_argument("--focus", action="store_true", help="Also raise the Dwarf Fortress window to the foreground")
 
-    sp = sub.add_parser("backup-saves", help="Back up %APPDATA%\\Bay 12 Games\\Dwarf Fortress\\save\\ safely")
+    sp = sub.add_parser("backup-saves", help="Back up %%APPDATA%%\\Bay 12 Games\\Dwarf Fortress\\save\\ safely")
     sp.add_argument("--label", default=None, help="Backup folder name under backups/")
 
     sub.add_parser("reload", help="Reload DFHack Lua scripts live without restarting DF")
@@ -390,7 +390,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--item-id", type=int, action="append", default=None)
     sp.add_argument("--no-broker", action="store_true")
 
-    sp = sub.add_parser("trade-execute", help="Execute a fair-play trade at the Trade Depot (requires trader physically present & >=25% merchant profit)")
+    sp = sub.add_parser("trade-execute", help="Execute a fair-play trade at the Trade Depot (requires trader physically present & >=25%% merchant profit)")
     sp.add_argument("--buy", type=int, action="append", required=True)
     sp.add_argument("--sell", type=int, action="append", required=True)
 

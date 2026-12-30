@@ -72,6 +72,34 @@ def capture_window(output_path: str | Path, max_width: int = 1920) -> dict[str, 
         user32.ReleaseDC(hwnd, hwnd_dc)
 
 
+def ensure_window_visible(*, bring_to_front: bool = False) -> dict[str, Any]:
+    """Ensure the visible Dwarf Fortress Steam window exists and is not minimized.
+
+    Restores the window immediately if minimized (`IsIconic`) so the player can always
+    watch the fortress live. Only raises it to the foreground when `bring_to_front=True`
+    (e.g. startup/resume) to avoid stealing focus mid-session.
+    """
+    hwnd, ox, oy, w, h = _get_df_hwnd()
+    user32 = ctypes.windll.user32
+    was_minimized = bool(user32.IsIconic(hwnd))
+    was_visible = bool(user32.IsWindowVisible(hwnd))
+    if was_minimized or not was_visible:
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    if bring_to_front:
+        user32.ShowWindow(hwnd, 9)
+        user32.SetForegroundWindow(hwnd)
+    return {
+        "hwnd": int(hwnd),
+        "was_minimized": was_minimized,
+        "was_visible": was_visible,
+        "visible_now": bool(user32.IsWindowVisible(hwnd)),
+        "minimized_now": bool(user32.IsIconic(hwnd)),
+        "brought_to_front": bool(bring_to_front),
+        "origin": [ox, oy],
+        "size": [w, h],
+    }
+
+
 def click_norm(fx: float, fy: float, *, pause_after: float = 0.5) -> dict[str, Any]:
     """Click normalized (0..1, 0..1) coordinates inside the Dwarf Fortress window."""
     hwnd, ox, oy, w, h = _get_df_hwnd()

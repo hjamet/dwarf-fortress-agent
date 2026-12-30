@@ -187,5 +187,16 @@
       ]
     },
     "rule": "Curation narrative (Henri, 30/12/2026) : (1) Casting resserré — ne pas chercher à parler de tous les citoyens ni à présenter chaque arrivant ; identifier les quelques personnages phares qui sortent du lot et les faire revenir dans la note d'histoire pour construire des arcs suivis. (2) Justification RP (zéro catalogue) — ne jamais accoler une liste directe de trois traits à l'apparition d'un nain ; sélectionner uniquement les traits, amours, relations ou goûts pertinents et les intégrer comme justification RP cohérente de ses actions et réactions (Gemini narre ensuite sans rien inventer)."
+  },
+  {
+    "id": "visible_ui_always_on",
+    "category": "visibilite",
+    "when": {
+      "action_in": [
+        "wait",
+        "launch"
+      ]
+    },
+    "rule": "Interface toujours visible (Henri, 30/12/2026 21h04) : tant que l'agent joue, la fenêtre de Dwarf Fortress doit rester ouverte, non minimisée (ensure_window_visible / show-window), chargée sur la forteresse active et en mode spectate afin qu'Henri voie la cité en direct. Privilégier un lancement détaché sous Steam (steam://rungameid/2346660) pour survivre aux rotations d'agents sans fermeture Job Object et acquitter l'éventuelle boîte dfint hook error."
   }
 ]

@@ -12,6 +12,7 @@ from typing import Any
 from .client import DFAgentClient
 from .journal import STATE_DIR, _utc_now, append_journal, fortress_key, is_chronicle_due, load_cursor, save_cursor
 from .rpc import DFAgentError
+from .screen import ensure_window_visible
 
 # DF calendar physics: 1 dwarven month = 28 days * 1200 ticks/day = 33,600 ticks (12 months/year).
 TICKS_PER_DF_MONTH = 28 * 1200
@@ -416,6 +417,8 @@ def run_wait_loop(
     auto_saved = False
 
     try:
+        if os.name == "nt":
+            ensure_window_visible(bring_to_front=False)
         if configure_alerts:
             client.pause_alerts("important")
         if enable_spectate:

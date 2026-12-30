@@ -30,6 +30,7 @@ from df_agent.journal import (
 )
 from df_agent.launcher import backup_saves, launch_df
 from df_agent.rpc import DFAgentError
+from df_agent.screen import ensure_window_visible
 from df_agent.triggers import (
     add_or_update_trigger,
     build_context,
@@ -73,6 +74,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--df-dir", default=None, help="Path to Dwarf Fortress install folder")
     sp.add_argument("--wait", type=float, default=30.0, help="Seconds to wait for DFHack RPC")
     sp.add_argument("--stay-alive", action="store_true", help="Stay running attached to the DF process (for daemon hosts)")
+
+    sp = sub.add_parser("show-window", help="Verify the visible Dwarf Fortress window is open and unminimized (optionally bring to front)")
+    sp.add_argument("--focus", action="store_true", help="Also raise the Dwarf Fortress window to the foreground")
 
     sp = sub.add_parser("backup-saves", help="Back up %APPDATA%\\Bay 12 Games\\Dwarf Fortress\\save\\ safely")
     sp.add_argument("--label", default=None, help="Backup folder name under backups/")
@@ -443,6 +447,10 @@ def main(argv: list[str] | None = None) -> int:
         res = launch_df(df_dir=args.df_dir, wait_seconds=args.wait, stay_alive=args.stay_alive)
         if not args.stay_alive:
             print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0
+    if args.cmd == "show-window":
+        res = ensure_window_visible(bring_to_front=args.focus)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0
     if args.cmd == "backup-saves":
         res = backup_saves(label=args.label)

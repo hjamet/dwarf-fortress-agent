@@ -63,6 +63,18 @@ local ORDER_ALIASES = {
     wood_chest = {job = 'ConstructChest', material_category = {'wood'}},
     wood_coffin = {job = 'ConstructCoffin', material_category = {'wood'}},
     wood_mug = {job = 'MakeGoblet', material_category = {'wood'}},
+    helm = {job = 'MakeHelm', item_subtype = 'ITEM_HELM_HELM'},
+    breastplate = {job = 'MakeArmor', item_subtype = 'ITEM_ARMOR_BREASTPLATE'},
+    mail_shirt = {job = 'MakeArmor', item_subtype = 'ITEM_ARMOR_MAIL_SHIRT'},
+    greaves = {job = 'MakePants', item_subtype = 'ITEM_PANTS_GREAVES'},
+    gauntlets = {job = 'MakeGloves', item_subtype = 'ITEM_GLOVES_GAUNTLETS'},
+    high_boots = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_BOOTS'},
+    shield = {job = 'MakeShield', item_subtype = 'ITEM_SHIELD_SHIELD'},
+    buckler = {job = 'MakeShield', item_subtype = 'ITEM_SHIELD_BUCKLER'},
+    battle_axe = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_AXE_BATTLE'},
+    war_hammer = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_HAMMER_WAR'},
+    short_sword = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_SWORD_SHORT'},
+    spear = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_SPEAR'},
 }
 
 function order_add(params)
@@ -97,6 +109,27 @@ function order_add(params)
     if params.workshop_id then spec.workshop_id = params.workshop_id end
     if params.max_workshops then spec.max_workshops = params.max_workshops end
     if params.item_conditions then spec.item_conditions = params.item_conditions end
+
+    -- Fail-Fast guard (Lesson #42): validate job_type AND require item_subtype for every
+    -- subtype-bearing itemdef_*st (MakeHelm/MakeArmor/MakeWeapon/MakeShield/MakeTool/etc.).
+    -- Passing item_subtype = -1 crashes DF C++ inside dfhack.job.getManagerOrderName (0xc0000005).
+    local jt = df.job_type[spec.job]
+    if jt == nil then
+        util.fail('INVALID_ARG', ('Unknown job_type "%s" (use a valid df.job_type or alias like helm/breastplate/shield)'):format(tostring(spec.job)))
+    end
+    local resolved_it = (spec.item_type and df.item_type[spec.item_type]) or df.job_type.attrs[jt].item
+    if resolved_it and resolved_it ~= df.item_type.NONE and spec.job ~= 'PrepareMeal' then
+        local it_name = df.item_type[resolved_it]
+        local def = it_name and df['itemdef_' .. string.lower(it_name) .. 'st'] or nil
+        if def and (spec.item_subtype == nil or spec.item_subtype == '' or tonumber(spec.item_subtype) == -1) then
+            local samples = {}
+            for _, v in ipairs(def.get_vector()) do
+                if #samples < 8 then table.insert(samples, v.id) end
+            end
+            util.fail('INVALID_ARG', ('Job "%s" (%s) requires --item-subtype to prevent DF crash. Examples: %s'):format(
+                tostring(spec.job), tostring(it_name), table.concat(samples, ', ')))
+        end
+    end
 
     local before = #df.global.world.manager_orders.all
     workorder.create_orders({spec}, true)

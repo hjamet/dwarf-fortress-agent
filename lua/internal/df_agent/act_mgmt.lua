@@ -202,6 +202,9 @@ function work_detail(params)
             end
         end
         dfhack.units.setAutomaticProfessions(u)
+        if u.uniform and u.uniform.pickup_flags then
+            u.uniform.pickup_flags.update = true
+        end
         if df.global.plotinfo.equipment and df.global.plotinfo.equipment.update then
             df.global.plotinfo.equipment.update.weapon = true
         end
@@ -213,6 +216,9 @@ function work_detail(params)
             end
         end
         dfhack.units.setAutomaticProfessions(u)
+        if u.uniform and u.uniform.pickup_flags then
+            u.uniform.pickup_flags.update = true
+        end
         if df.global.plotinfo.equipment and df.global.plotinfo.equipment.update then
             df.global.plotinfo.equipment.update.weapon = true
         end

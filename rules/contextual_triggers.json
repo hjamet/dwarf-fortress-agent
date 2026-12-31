@@ -209,5 +209,13 @@
       ]
     },
     "rule": "Ne PAS activer labormanager en DF v53 (Leçon #49) : face à un job DiagnosePatient inatteignable (ex. citoyen muré), labormanager enferme des dizaines d'adultes dans auto:Skill:Diagnostician en mode OnlySelectedDoesThis et paralyse lissage, gravure et constructions. Utiliser les Work Details natifs DF v53 (EverybodyDoesThis + Miners/Woodcutters/Fisherdwarves dédiés)."
+  },
+  {
+    "id": "food_farms_low_check",
+    "category": "economie",
+    "when": {
+      "food_per_citizen_lt": 6
+    },
+    "rule": "Vivres bas (< 6 par citoyen, Lecon #54) : verifier que chaque parcelle agricole (FarmPlot) est reglee sur une culture dont des graines existent reellement dans le terrier actif (jamais laisser GRASS_WHEAT_CAVE ou GRASS_TAIL_PIG a 0 graine en jachere), etendre en MUSHROOM_HELMET_PLUMP et verifier l'acces souterrain (subterranean=true) a la pierre non economique pour nichoirs/jarres/steles en cas de siege."
   }
 ]

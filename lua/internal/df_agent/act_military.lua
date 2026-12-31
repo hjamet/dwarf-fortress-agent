@@ -126,12 +126,23 @@ function squad_create(params)
             ent.positions.next_assignment_id = ent.positions.next_assignment_id + 1
             assignment.position_id = cap_pos.id
             assignment.histfig = -1
+            assignment.histfig2 = -1
             assignment.squad_id = -1
+            assignment.assigned_army_controller_id = -1
+            assignment.ab_id = -1
+            assignment.st_id = -1
+            assignment.vassal_of_entity_id = -1
+            assignment.vassal_of_position_profile_id = -1
             ent.positions.assignments:insert('#', assignment)
         end
     end
     if not assignment then
         util.fail('BLOCKED', 'No military leadership position definition found in fortress entity')
+    end
+
+    -- Guard against DF v53 zero-initialized army controller ID (0 hijacks the captain off-map to world army #0, Lesson #64)
+    if assignment.assigned_army_controller_id == 0 then
+        assignment.assigned_army_controller_id = -1
     end
 
     assignment.histfig = leader.hist_figure_id

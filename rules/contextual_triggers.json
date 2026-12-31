@@ -217,5 +217,16 @@
       "food_per_citizen_lt": 6
     },
     "rule": "Vivres bas (< 6 par citoyen, Lecon #54) : verifier que chaque parcelle agricole (FarmPlot) est reglee sur une culture dont des graines existent reellement dans le terrier actif (jamais laisser GRASS_WHEAT_CAVE ou GRASS_TAIL_PIG a 0 graine en jachere), etendre en MUSHROOM_HELMET_PLUMP et verifier l'acces souterrain (subterranean=true) a la pierre non economique pour nichoirs/jarres/steles en cas de siege."
+  },
+  {
+    "id": "gatehouse_roof_stair_and_trees",
+    "category": "construction",
+    "when": {
+      "action_in": [
+        "build",
+        "dig"
+      ]
+    },
+    "rule": "Toit anti-grimpeurs du châtelet (Leçon #55) : toute dalle de toit à z+1 exige un escalier temporaire (up_stair z + down_stair z+1) pour passer de stage=0 à bâti ; compléter par des trappes en pierre (hatch) sur le puits d'entrée et abattre tous les arbres bordant les remparts extérieurs."
   }
 ]

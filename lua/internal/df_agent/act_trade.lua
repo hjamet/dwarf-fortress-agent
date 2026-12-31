@@ -42,8 +42,20 @@ local TRADE_CRAFT_TYPES = {
 local function is_item_tradable(item)
     local f = item.flags
     if f.in_job or f.rotten or f.dump or f.forbid or f.trader or f.garbage_collect or
-       f.construction or f.in_building or f.in_inventory or f.owned or f.artifact or f.spider_web then
+       f.construction or f.in_building or f.owned or f.artifact or f.spider_web then
         return false
+    end
+    if f.in_inventory then
+        -- Items stored inside stockpile bins have in_inventory=true in DF v53,
+        -- yet native Trade UI allows marking individual crafts inside bins without hauling the bin.
+        -- Only reject items held/worn by a unit or inside a non-bin container (e.g. bags/barrels/cages).
+        if dfhack.items.getHolderUnit(item) ~= nil then
+            return false
+        end
+        local cont = dfhack.items.getContainer(item)
+        if not cont or cont:getType() ~= df.item_type.BIN then
+            return false
+        end
     end
     return true
 end
@@ -193,11 +205,36 @@ function trade_bring(params)
     local request_broker = (params.request_broker == nil) and true or (not not params.request_broker)
 
     local ok_common, common = pcall(reqscript, 'internal/caravan/common')
+    local active_caravan = nil
     local avoid_wood = false
+    local avoid_animal = false
     for _, c in ipairs(df.global.plotinfo.caravans) do
-        if c.time_remaining > 0 and ok_common and common.is_tree_lover_caravan and common.is_tree_lover_caravan(c) then
-            avoid_wood = true
+        if c.time_remaining > 0 then
+            if not active_caravan and
+               (c.trade_state == df.caravan_state.T_trade_state.Approaching or
+                c.trade_state == df.caravan_state.T_trade_state.AtDepot) then
+                active_caravan = c
+            end
+            if ok_common and common.is_tree_lover_caravan and common.is_tree_lover_caravan(c) then
+                avoid_wood = true
+            end
+            if ok_common and common.is_animal_lover_caravan and common.is_animal_lover_caravan(c) then
+                avoid_animal = true
+            end
         end
+    end
+    local banned = (ok_common and common.get_banned_items) and common.get_banned_items() or {}
+    local function is_export_banned(it)
+        local b = banned[it:getType()]
+        return b ~= nil and (b[-1] == true or b[it:getSubtype()] == true)
+    end
+    local function is_animal_derived(it)
+        local mi = dfhack.matinfo.decode(it)
+        if mi and mi.mode == 'creature' then return true end
+        local desc = dfhack.items.getReadableDescription(it):lower()
+        return desc:find('bone') ~= nil or desc:find('leather') ~= nil or desc:find('horn') ~= nil
+            or desc:find('shell') ~= nil or desc:find('ivory') ~= nil or desc:find('pearl') ~= nil
+            or desc:find('silk') ~= nil or desc:find('wool') ~= nil
     end
 
     local candidates = {}
@@ -210,8 +247,9 @@ function trade_bring(params)
         end
     else
         for _, it in ipairs(df.global.world.items.other.IN_PLAY) do
-            if is_item_tradable(it) and dfhack.items.getContainer(it) == nil then
+            if is_item_tradable(it) then
                 local itype = it:getType()
+                local cont = dfhack.items.getContainer(it)
                 local match = false
                 if filter == 'crafts' then
                     match = TRADE_CRAFT_TYPES[itype] and itype ~= df.item_type.GEM and itype ~= df.item_type.SMALLGEM
@@ -220,17 +258,17 @@ function trade_bring(params)
                 elseif filter == 'goblets' then
                     match = (itype == df.item_type.GOBLET)
                 elseif filter == 'bins' then
-                    if itype == df.item_type.BIN then
-                        local cont = dfhack.items.getContainedItems(it)
-                        if cont and #cont > 0 then
+                    if cont == nil and itype == df.item_type.BIN then
+                        local contained = dfhack.items.getContainedItems(it)
+                        if contained and #contained > 0 then
                             local craft_hits = 0
-                            for _, ci in ipairs(cont) do
+                            for _, ci in ipairs(contained) do
                                 if TRADE_CRAFT_TYPES[ci:getType()] then
                                     craft_hits = craft_hits + 1
                                 end
                             end
                             -- Match bins whose majority contents are finished trade crafts/gems
-                            match = (craft_hits >= math.ceil(#cont * 0.5))
+                            match = (craft_hits >= math.ceil(#contained * 0.5))
                         end
                     end
                 elseif filter == 'all_trade_goods' then
@@ -239,17 +277,32 @@ function trade_bring(params)
                     util.fail('INVALID_ARG', 'Unknown trade_bring filter: ' .. filter .. ' (crafts|gems|goblets|bins|all_trade_goods)')
                 end
 
+                if match and is_export_banned(it) then
+                    match = false
+                end
                 if match and avoid_wood then
-                    local mi = dfhack.matinfo.decode(it)
-                    if mi and mi.material and mi.material.flags.WOOD then
+                    if ok_common and common.has_wood and common.has_wood(it) then
                         match = false
+                    else
+                        local mi = dfhack.matinfo.decode(it)
+                        if mi and mi.material and mi.material.flags.WOOD then
+                            match = false
+                        end
                     end
+                end
+                if match and avoid_animal and is_animal_derived(it) then
+                    match = false
                 end
                 if match then
                     table.insert(candidates, it)
                 end
             end
         end
+        table.sort(candidates, function(a, b)
+            local ok_a, va = pcall(dfhack.items.getValue, a, active_caravan)
+            local ok_b, vb = pcall(dfhack.items.getValue, b, active_caravan)
+            return ((ok_a and va) or 0) > ((ok_b and vb) or 0)
+        end)
     end
 
     local marked = {}

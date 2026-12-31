@@ -698,7 +698,11 @@ def main(argv: list[str] | None = None) -> int:
                     action="zone",
                 )
             elif args.cmd == "assign-pasture":
-                _print_result(client.assign_pasture(args.zone_id, filter_mode=args.filter, unit_ids=args.unit_id), True)
+                _print_result(
+                    client.assign_pasture(args.zone_id, filter_mode=args.filter, unit_ids=args.unit_id),
+                    True,
+                    action="assign-pasture",
+                )
             elif args.cmd == "assign-zone":
                 _print_result(client.assign_zone(args.zone_id, args.unit_id), True)
             elif args.cmd == "rename":

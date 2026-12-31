@@ -84,7 +84,7 @@
     "when": {
       "unpastured_grazers_gt": 0
     },
-    "rule": "Herbivores non pâturés détectés : les affecter immédiatement à un pâturage herbeux en surface (`assign-pasture <zone_id> --filter all_grazers`) et répartir le troupeau sur un second pâturage si la densité menace l'herbe."
+    "rule": "Herbivores non pâturés détectés (Leçon #56) : si une caverne a déjà été percée et remurée (mousse souterraine active sur terre), privilégier un pâturage souterrain dans Refuge Souterrain ; sinon utiliser un enclos de surface muré et couvert d'un toit z+1 relié par escalier intérieur (ou à défaut les prairies de surface en répartissant la densité et en planifiant leur protection anti-siège) via `assign-pasture <zone_id> --filter all_grazers`."
   },
   {
     "id": "manager_office_pop_20",
@@ -101,7 +101,7 @@
     "when": {
       "invaders_gt": 0
     },
-    "rule": "Envahisseurs détectés (Leçons #52/#53) : analyser threats (FLIER/TRAPAVOID/archers), sonner civ-alert sound, stationner les escouades à l'intérieur si infériorité numérique, vérifier que le levier est DANS Refuge Souterrain, relever le pont-levis, ET si le châtelet n'a pas de toit z+1 complet, murer le puits d'entrée par l'intérieur (après évacuation du puits et dérivation intérieure) pour bloquer les grimpeurs."
+    "rule": "Envahisseurs détectés (Leçons #52/#53/#56) : analyser threats (FLIER/TRAPAVOID/archers), sonner civ-alert sound, stationner les escouades à l'intérieur si infériorité numérique, vérifier que le levier est DANS Refuge Souterrain, rapatrier si possible les herbivores vulnérables vers un pâturage souterrain moussu ou un abri intérieur temporaire pour raid court (< 2 mois ; attention : sans mousse, un herbivore meurt en ~3 mois / 100 000 ticks, y compris en cage apprivoisée), relever le pont-levis, ET si le châtelet n'a pas de toit z+1 complet, murer le puits d'entrée par l'intérieur (après évacuation du puits et dérivation intérieure) pour bloquer les grimpeurs."
   },
   {
     "id": "hostiles_present_watch",
@@ -228,5 +228,15 @@
       ]
     },
     "rule": "Toit anti-grimpeurs du châtelet (Leçon #55) : toute dalle de toit à z+1 exige un escalier temporaire (up_stair z + down_stair z+1) pour passer de stage=0 à bâti ; compléter par des trappes en pierre (hatch) sur le puits d'entrée et abattre tous les arbres bordant les remparts extérieurs."
+  },
+  {
+    "id": "underground_pasture_siege_protection",
+    "category": "survie",
+    "when": {
+      "action_in": [
+        "assign-pasture"
+      ]
+    },
+    "rule": "Protection anti-siège des animaux (Henri, 31/12/2026 — Leçon #56) : (1) garder tous les non-herbivores (porcs, volailles/nichoirs, chiens, chats) en souterrain en permanence ; (2) pour les herbivores (grazer), ne jamais les enfermer durablement sur terre nue ni en cage apprivoisée (famine en 100 000 ticks / ~3 mois) — dès qu'une première caverne est percée et immédiatement remurée, installer un vrai pâturage souterrain sur terre moussue (cave moss) ; avant percée des cavernes, la seule protection permanente est un enclos de surface muré et couvert d'un toit z+1 relié par escalier intérieur (les tuiles déjà exposées au ciel gardent l'herbe de surface sous toit)."
   }
 ]

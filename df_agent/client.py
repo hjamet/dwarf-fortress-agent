@@ -453,6 +453,20 @@ class DFAgentClient:
             p["target_unit_ids"] = target_unit_ids
         return self.call("squad_order", p)
 
+    def world_sites(
+        self,
+        *,
+        race: str | None = None,
+        max_dist: float | None = None,
+        limit: int = 25,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"limit": limit}
+        if race:
+            p["race"] = race
+        if max_dist is not None:
+            p["max_dist"] = max_dist
+        return self.call("world_sites", p)
+
     # --- Trade Depot & Caravans ---
     def trade_status(self) -> dict[str, Any]:
         return self.call("trade_status", {})

@@ -292,3 +292,98 @@ function squad_order(params)
         util.fail('INVALID_ARG', 'squad_order order must be move|kill|train|cancel')
     end
 end
+
+-- Fair-play World Map reconnaissance: lists visible world sites sorted by concentric distance
+-- around our current fortress (equivalent to inspecting the native World Map screen), plus
+-- active fortress squad army-controller missions.
+function world_sites(params)
+    local site = dfhack.world.getCurrentSite()
+    if not site then
+        util.fail('NO_FORT', 'Current fortress site not found')
+    end
+    local limit = util.opt_int(params, 'limit', 25)
+    local max_dist = params.max_dist and tonumber(params.max_dist) or nil
+    local race_filter = params.race and tostring(params.race):upper() or nil
+
+    local LAIR_TYPES = {
+        LairShrine = true, LairSimple = true, LairMound = true, LairBurrow = true,
+        Camp = true, Cave = true,
+    }
+
+    local sites = {}
+    for _, s in ipairs(df.global.world.world_data.sites) do
+        if s.id ~= site.id then
+            local dx = s.pos.x - site.pos.x
+            local dy = s.pos.y - site.pos.y
+            local dist = math.floor(math.sqrt(dx * dx + dy * dy) * 10 + 0.5) / 10
+            if not max_dist or dist <= max_dist then
+                local stype = df.world_site_type[s.type] or tostring(s.type)
+                local owner_name, owner_race = '', ''
+                if s.cur_owner_id >= 0 then
+                    local ent = df.historical_entity.find(s.cur_owner_id)
+                    if ent then
+                        owner_name = util.readable_name(ent.name, false)
+                        local cr = df.creature_raw.find(ent.race)
+                        owner_race = cr and cr.creature_id or tostring(ent.race)
+                    end
+                end
+                local category = LAIR_TYPES[stype] and 'LAIR' or (owner_race ~= '' and owner_race or 'RUIN')
+                if (not race_filter) or (category == race_filter) or (owner_race == race_filter) then
+                    table.insert(sites, {
+                        id = s.id,
+                        dist = dist,
+                        x = s.pos.x,
+                        y = s.pos.y,
+                        type = stype,
+                        category = category,
+                        name = util.readable_name(s.name, false),
+                        owner_id = (s.cur_owner_id >= 0) and s.cur_owner_id or nil,
+                        owner = (owner_name ~= '') and owner_name or nil,
+                        owner_race = (owner_race ~= '') and owner_race or nil,
+                    })
+                end
+            end
+        end
+    end
+    table.sort(sites, function(a, b)
+        if a.dist ~= b.dist then return a.dist < b.dist end
+        return a.id < b.id
+    end)
+    local trimmed = {}
+    for i = 1, math.min(#sites, limit) do
+        table.insert(trimmed, sites[i])
+    end
+
+    local active_missions = {}
+    local group_id = df.global.plotinfo.group_id
+    for _, sq in ipairs(df.global.world.squads.all) do
+        if sq.entity_id == group_id and sq.assigned_army_controller_id >= 0 then
+            local ac = df.army_controller.find(sq.assigned_army_controller_id)
+            local target_name = nil
+            if ac and ac.site_id >= 0 then
+                local ts = df.world_site.find(ac.site_id)
+                if ts then target_name = util.readable_name(ts.name, false) end
+            end
+            table.insert(active_missions, {
+                squad_id = sq.id,
+                squad_name = util.utf8(dfhack.military.getSquadName(sq.id)),
+                army_controller_id = sq.assigned_army_controller_id,
+                goal = ac and (df.army_controller_goal_type[ac.goal] or tostring(ac.goal)) or nil,
+                target_site_id = ac and ac.site_id or nil,
+                target_site_name = target_name,
+            })
+        end
+    end
+
+    return {
+        fort_site = {
+            id = site.id,
+            x = site.pos.x,
+            y = site.pos.y,
+            name = util.readable_name(site.name, false),
+        },
+        total_matching = #sites,
+        sites = util.arr(trimmed),
+        active_missions = util.arr(active_missions),
+    }
+end

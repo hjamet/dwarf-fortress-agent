@@ -151,6 +151,7 @@ local handlers = {
     squad_create = {fn = mods.act_military.squad_create, require_fort = true},
     squad_assign = {fn = mods.act_military.squad_assign, require_fort = true},
     squad_order = {fn = mods.act_military.squad_order, require_fort = true},
+    world_sites = {fn = mods.act_military.world_sites, require_fort = true},
 
     -- Trade Depot & Caravans (100% fair-play native hauling & broker)
     trade_status = {fn = mods.act_trade.trade_status, require_fort = true},

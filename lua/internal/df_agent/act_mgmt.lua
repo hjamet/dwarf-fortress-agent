@@ -75,6 +75,15 @@ local ORDER_ALIASES = {
     war_hammer = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_HAMMER_WAR'},
     short_sword = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_SWORD_SHORT'},
     spear = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_SPEAR'},
+    crossbow = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_CROSSBOW', material_category = {'wood'}},
+    metal_crossbow = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_CROSSBOW'},
+    bolts = {job = 'MakeAmmo', item_subtype = 'ITEM_AMMO_BOLTS', material_category = {'wood'}},
+    metal_bolts = {job = 'MakeAmmo', item_subtype = 'ITEM_AMMO_BOLTS'},
+    quiver = {job = 'MakeQuiver', material_category = {'leather'}},
+    serrated_disc = {job = 'MakeTrapComponent', item_subtype = 'ITEM_TRAPCOMP_LARGESERRATEDDISC'},
+    spiked_ball = {job = 'MakeTrapComponent', item_subtype = 'ITEM_TRAPCOMP_SPIKEDBALL'},
+    giant_axe_blade = {job = 'MakeTrapComponent', item_subtype = 'ITEM_TRAPCOMP_GIANTAXEBLADE'},
+    menacing_spike = {job = 'MakeTrapComponent', item_subtype = 'ITEM_TRAPCOMP_MENACINGSPIKE'},
 }
 
 function order_add(params)

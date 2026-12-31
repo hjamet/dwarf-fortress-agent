@@ -377,6 +377,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--z", type=int, default=None)
     sp.add_argument("--target", type=int, action="append", default=None)
 
+    sp = sub.add_parser("world-sites", help="Fair-play World Map recon: nearby sites sorted by distance & active squad missions")
+    sp.add_argument("--race", default=None, help="Filter by LAIR, GOBLIN, ELF, HUMAN, DWARF, or RUIN")
+    sp.add_argument("--max-dist", type=float, default=None, help="Maximum world-tile distance from fortress")
+    sp.add_argument("--limit", type=int, default=25)
+
     # Trade Depot & Caravans
     sub.add_parser("trade-status", help="List active caravans, depot goods, and pending haul jobs")
 
@@ -761,6 +766,8 @@ def main(argv: list[str] | None = None) -> int:
             elif args.cmd == "squad-order":
                 pos = {"x": args.x, "y": args.y, "z": args.z} if args.x is not None else None
                 _print_result(client.squad_order(args.squad_id, args.order, pos=pos, target_unit_ids=args.target), True)
+            elif args.cmd == "world-sites":
+                _print_result(client.world_sites(race=args.race, max_dist=args.max_dist, limit=args.limit), True)
             elif args.cmd == "trade-status":
                 _print_result(client.trade_status(), True, action="trade-status")
             elif args.cmd == "trade-broker":

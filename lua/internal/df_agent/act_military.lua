@@ -165,7 +165,13 @@ function squad_create(params)
     end
     squad.alias = util.df_str(name)
     squad.name.nickname = ''
-    dfhack.military.addToSquad(leader.id, squad.id, 0)
+    local added = dfhack.military.addToSquad(leader.id, squad.id, 0)
+    if not added then
+        added = dfhack.military.addToSquad(leader.id, squad.id, 1)
+    end
+    if not added then
+        util.fail('BLOCKED', ('Created squad #%d but could not add leader #%d to slot 0 or 1'):format(squad.id, leader.id))
+    end
 
     return {
         squad_id = squad.id,
@@ -258,8 +264,9 @@ function squad_order(params)
         sq.cur_routine_idx = 0
         return {squad_id = sq.id, order = 'cancel', routine_idx = 0}
     elseif order == 'train' then
-        sq.cur_routine_idx = 1
-        return {squad_id = sq.id, order = 'train', routine_idx = 1}
+        -- Routine 0 = Off Duty, Routine 1 = Staggered Training (6 months), Routine 2 = Constant Training (12 months)
+        sq.cur_routine_idx = 2
+        return {squad_id = sq.id, order = 'train', routine_idx = 2}
     elseif order == 'move' then
         local pos = util.req_pos(params, 'pos')
         local mo = df.squad_order_movest:new()

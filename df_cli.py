@@ -385,9 +385,9 @@ def build_parser() -> argparse.ArgumentParser:
     # Trade Depot & Caravans
     sub.add_parser("trade-status", help="List active caravans, depot goods, and pending haul jobs")
 
-    sp = sub.add_parser("trade-broker", help="Request or release broker at the Trade Depot")
+    sp = sub.add_parser("trade-broker", help="Request or release broker at the Trade Depot (locks Broker-Only by default)")
     sp.add_argument("--cancel", action="store_true")
-    sp.add_argument("--anyone", action="store_true")
+    sp.add_argument("--anyone", action="store_true", help="Allow any adult citizen to trade instead of Broker-Only")
 
     sp = sub.add_parser("trade-bring", help="Mark fortress goods to be hauled to the Trade Depot (native BringItemToDepot)")
     sp.add_argument("--filter", default="crafts", choices=["crafts", "gems", "goblets", "bins", "all_trade_goods"])
@@ -771,7 +771,7 @@ def main(argv: list[str] | None = None) -> int:
             elif args.cmd == "trade-status":
                 _print_result(client.trade_status(), True, action="trade-status")
             elif args.cmd == "trade-broker":
-                _print_result(client.trade_broker(request=not args.cancel, anyone=True if args.anyone else None), True, action="trade-broker")
+                _print_result(client.trade_broker(request=not args.cancel, anyone=bool(args.anyone)), True, action="trade-broker")
             elif args.cmd == "trade-bring":
                 _print_result(
                     client.trade_bring(

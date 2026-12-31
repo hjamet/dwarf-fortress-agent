@@ -302,21 +302,52 @@ local function detach_hf_position_link(histfig_id, entity_id, assignment_id)
     end
 end
 
+local BROKER_TRADE_SKILLS = {
+    df.job_skill.APPRAISAL,
+    df.job_skill.NEGOTIATION,
+    df.job_skill.JUDGING_INTENT,
+    df.job_skill.PERSUASION,
+}
+
 local function pick_best_citizen_for_role(role_code)
     local skill = ROLE_SKILL_HINTS[role_code]
     local citizens = dfhack.units.getCitizens(false, true)
-    local best_u, best_score = nil, -1
+    local best_u, best_key = nil, nil
     for _, u in ipairs(citizens) do
         if dfhack.units.isAdult(u) and u.hist_figure_id >= 0 then
-            local score = 0
-            if skill then
-                score = dfhack.units.getNominalSkill(u, skill, true) * 10
+            local existing = dfhack.units.getNoblePositions(u) or {}
+            local key
+            if role_code == 'BROKER' then
+                -- Lexicographic selection with zero arbitrary weights:
+                -- (1) avoid Mayor (prevents DF Outpost Liaison meeting deadlock) and active military squads;
+                -- (2) maximize Appraiser + sum of official DF trade skills (Appraisal, Negotiation, Judging Intent, Persuasion);
+                -- (3) prefer citizens with fewer existing noble roles.
+                local is_mayor = 0
+                for _, np in ipairs(existing) do
+                    if np.position and np.position.code == 'MAYOR' then is_mayor = 1 break end
+                end
+                local in_squad = (u.military.squad_id >= 0) and 1 or 0
+                local app = dfhack.units.getNominalSkill(u, df.job_skill.APPRAISAL, true)
+                local trade_sum = 0
+                for _, sk in ipairs(BROKER_TRADE_SKILLS) do
+                    trade_sum = trade_sum + dfhack.units.getNominalSkill(u, sk, true)
+                end
+                key = {1 - is_mayor, 1 - in_squad, app, trade_sum, -#existing}
+            else
+                local sk_val = skill and dfhack.units.getNominalSkill(u, skill, true) or 0
+                key = {sk_val, -#existing}
             end
-            -- Prefer dwarfs holding fewer existing noble positions
-            local existing = dfhack.units.getNoblePositions(u)
-            score = score - (#(existing or {}) * 5)
-            if score > best_score then
-                best_score = score
+            local better = (best_key == nil)
+            if not better then
+                for i = 1, #key do
+                    if key[i] ~= best_key[i] then
+                        better = (key[i] > best_key[i])
+                        break
+                    end
+                end
+            end
+            if better then
+                best_key = key
                 best_u = u
             end
         end

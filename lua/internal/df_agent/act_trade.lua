@@ -417,25 +417,32 @@ function trade_execute(params)
         util.fail('BLOCKED', 'No caravan is currently AtDepot ready to trade')
     end
 
-    -- Fair-play presence check: require broker (or any citizen if anyone_can_trade) physically at the Trade Depot
-    local trader_present = nil
+    -- Fair-play presence check: prioritize the appointed BROKER at the Trade Depot;
+    -- only fall back to another adult citizen when depot.trade_flags.anyone_can_trade is enabled.
+    local broker_present = nil
+    local fallback_present = nil
     for _, u in ipairs(dfhack.units.getCitizens(false, true)) do
-        if not dfhack.units.isDead(u) then
+        if not dfhack.units.isDead(u) and dfhack.units.isAdult(u) then
             local px, py, pz = dfhack.units.getPosition(u)
             if pz == depot.z and px >= depot.x1 - 1 and px <= depot.x2 + 1 and py >= depot.y1 - 1 and py <= depot.y2 + 1 then
                 local is_broker = false
                 for _, np in ipairs(dfhack.units.getNoblePositions(u) or {}) do
                     if np.position and np.position.code == 'BROKER' then is_broker = true break end
                 end
-                if is_broker or depot.trade_flags.anyone_can_trade then
-                    trader_present = u
+                if is_broker then
+                    broker_present = u
                     break
+                elseif depot.trade_flags.anyone_can_trade and not fallback_present then
+                    fallback_present = u
                 end
             end
         end
     end
+    local trader_present = broker_present or fallback_present
     if not trader_present then
-        util.fail('BLOCKED', 'No eligible fortress trader/broker is physically present at the Trade Depot yet')
+        util.fail('BLOCKED', depot.trade_flags.anyone_can_trade
+            and 'No eligible adult fortress trader/broker is physically present at the Trade Depot yet'
+            or 'Appointed BROKER is not physically present at the Trade Depot yet (Broker-Only mode)')
     end
 
     -- Map items physically inside the depot
@@ -493,6 +500,8 @@ function trade_execute(params)
     return {
         depot_id = depot.id,
         trader = util.visible_unit_name(trader_present),
+        is_broker = (trader_present == broker_present),
+        anyone_can_trade = depot.trade_flags.anyone_can_trade,
         buy_value = buy_val,
         sell_value = sell_val,
         merchant_profit = sell_val - buy_val,

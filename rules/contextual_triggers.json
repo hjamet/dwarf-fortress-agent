@@ -55,7 +55,7 @@
     "when": {
       "traders_present_gt": 0
     },
-    "rule": "Caravane marchande présente (Leçons #25/#26/#32) : inspecter `trade-status`, acheminer les caisses via `trade-bring` (zéro objet ni caisse en bois face aux Elfes !), convoquer le courtier via `trade-broker` (qui crée le vrai job `TradeAtDepot`) et exécuter `trade-execute` uniquement avec courtier physiquement présent et bénéfice marchand >= 25 %."
+    "rule": "Caravane marchande présente (Leçons #25/#26/#32/#60) : vérifier qu'un Courtier (BROKER) dédié hors Maire/milice est nommé (appoint-noble BROKER), inspecter trade-status, acheminer les biens via trade-bring (zéro bois ni produit animal face aux Elfes !), convoquer UNIQUEMENT le courtier via trade-broker (verrouille anyone_can_trade=false, ne jamais passer --anyone sauf urgence) et exécuter trade-execute uniquement avec le BROKER physiquement présent et bénéfice marchand >= 25 %."
   },
   {
     "id": "caravan_trade_actions",
@@ -68,7 +68,7 @@
         "trade-execute"
       ]
     },
-    "rule": "Rappel commerce fair-play (Leçons #25/#26/#32) : contre une caravane elfique, exclure impérativement tout objet ou caisse en bois ; toujours laisser >= 25 % de bénéfice aux marchands ; vérifier après vente que le dépôt a bien libéré les achats au sol."
+    "rule": "Rappel commerce fair-play (Leçons #25/#26/#32/#60) : maintenir un Courtier unique hors Maire/milice et le dépôt en mode Courtier uniquement (anyone_can_trade=false) afin de concentrer l'expérience commerciale (Appraiser, Negotiator, Judge of Intent) ; contre une caravane elfique, exclure impérativement bois et produits animaux ; laisser >= 25 % de bénéfice ; vérifier que le dépôt a bien libéré les achats au sol."
   },
   {
     "id": "drink_brewing_low",

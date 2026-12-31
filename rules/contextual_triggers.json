@@ -238,5 +238,16 @@
       ]
     },
     "rule": "Protection anti-siège des animaux (Henri, 31/12/2026 — Leçon #56) : (1) garder tous les non-herbivores (porcs, volailles/nichoirs, chiens, chats) en souterrain en permanence ; (2) pour les herbivores (grazer), ne jamais les enfermer durablement sur terre nue ni en cage apprivoisée (famine en 100 000 ticks / ~3 mois) — dès qu'une première caverne est percée et immédiatement remurée, installer un vrai pâturage souterrain sur terre moussue (cave moss) ; avant percée des cavernes, la seule protection permanente est un enclos de surface muré et couvert d'un toit z+1 relié par escalier intérieur (les tuiles déjà exposées au ciel gardent l'herbe de surface sous toit)."
+  },
+  {
+    "id": "cage_trap_and_captives_management",
+    "category": "militaire",
+    "when": {
+      "action_in": [
+        "build",
+        "stockpile"
+      ]
+    },
+    "rule": "Pièges à cage et monstres captifs (Henri, 31/12/2026 — Leçon #59) : lorsqu'un piège à cage capture une créature, la cage pleine est éjectée au sol sur la tuile et le piège se recharge automatiquement avec une cage vide disponible même si l'ancienne cage reste dessus ; (1) toujours prévoir une réserve Animaux (stockpile animals avec empty_cages=false, empty_traps=false) et maintenir un stock de cages vides supérieur ou égal au nombre de pièges à cage pour éviter le blocage en siège ; (2) hors siège actif, lever forbid sur les cages d'envahisseurs afin que les nains les évacuent ; (3) les hostiles et bêtes sauvages en cage ne meurent jamais de faim (seuls les herbivores apprivoisés s'affament en ~100 000 ticks) : décider en autonomie de les garder en trophée ou arme secrète, récupérer leur équipement métallique/soie ou les jeter en zone Pit dans une fosse d'exécution pour entraîner les arbalétriers."
   }
 ]

@@ -352,6 +352,23 @@ local function transfer_to_fortress_recursive(item, is_top, depot_pos)
     strip_trade_refs(item)
     item.flags.trader = false
     item.flags.forbid = false
+    -- If buying a caged animal/creature, transfer the unit's ownership to the fortress
+    -- so it does not keep merchant/visitor flags and walk off the map when uncaged (Lesson #61).
+    local fort_civ = df.global.plotinfo.civ_id
+    for _, ref in ipairs(item.general_refs) do
+        if df.general_ref_contains_unitst:is_instance(ref) then
+            local u = df.unit.find(ref.unit_id)
+            if u and not dfhack.units.isDead(u) then
+                u.flags1.merchant = false
+                u.flags1.diplomat = false
+                u.flags2.visitor = false
+                u.flags1.tame = true
+                if fort_civ >= 0 then
+                    u.civ_id = fort_civ
+                end
+            end
+        end
+    end
     if is_top then
         -- Detach cleanly from depot.contained_items & building_holder onto the depot floor
         -- so fortress haulers immediately store bought goods in stockpiles.

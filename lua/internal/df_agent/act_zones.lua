@@ -209,6 +209,10 @@ function zone(params)
     local created = {}
     for _, z in ipairs(df.global.world.buildings.other.ACTIVITY_ZONE) do
         if not before_ids[z.id] then
+            if z.type == df.civzone_type.Tomb then
+                z.zone_settings.tomb.flags.no_citizens = false
+                z.zone_settings.tomb.flags.no_pets = true
+            end
             table.insert(created, {
                 id = z.id,
                 type = df.civzone_type[z.type] or tostring(z.type),

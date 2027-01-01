@@ -115,8 +115,8 @@ local MEDICAL_JOB_TYPES = {
 local HEALTHCARE_LABORS = {
     'DIAGNOSE',
     'SURGERY',
-    'SET_BONE',
-    'SUTURE',
+    'BONE_SETTING',
+    'SUTURING',
     'DRESSING_WOUNDS',
     'FEED_WATER_CIVILIANS',
 }

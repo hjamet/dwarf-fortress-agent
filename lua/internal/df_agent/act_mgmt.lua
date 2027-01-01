@@ -397,6 +397,19 @@ local function specialize_work_details(params)
     local adults = {}
     local excluded_unreachable = 0
     local noble_busy = {}
+    local hospital_doctors = {}
+    local site = dfhack.world.getCurrentSite()
+    if site then
+        for _, ab in ipairs(site.buildings) do
+            if df.abstract_building_hospitalst:is_instance(ab) and not ab.flags.DOES_NOT_EXIST then
+                for _, occ in ipairs(ab.occupations) do
+                    if occ.unit_id >= 0 then
+                        hospital_doctors[occ.unit_id] = true
+                    end
+                end
+            end
+        end
+    end
     for _, u in ipairs(citizens) do
         if not dfhack.units.isDead(u) and dfhack.units.isAdult(u) then
             local pos = xyz2pos(dfhack.units.getPosition(u))
@@ -409,6 +422,9 @@ local function specialize_work_details(params)
                 for _, np in ipairs(nps) do
                     if np.position and BUSY_NOBLE_ROLES[np.position.code] then
                         noble_busy[u.id] = np.position.code
+                        if np.position.code == 'CHIEF_MEDICAL_DWARF' then
+                            hospital_doctors[u.id] = true
+                        end
                         break
                     end
                 end
@@ -619,7 +635,7 @@ local function specialize_work_details(params)
             local cands = {}
             for _, u in ipairs(adults) do
                 local in_sq = (u.military.squad_id >= 0)
-                if not (g.exclude_military and in_sq) then
+                if not (g.exclude_military and in_sq) and not hospital_doctors[u.id] then
                     local best_lv = 0
                     for _, skn in ipairs(g.skills) do
                         local sk = df.job_skill[skn]

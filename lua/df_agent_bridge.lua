@@ -93,7 +93,8 @@ local function check_fair_play_command(command)
     end
 end
 
-local handlers = {
+local handlers
+handlers = {
     -- Observation (works anywhere / fort-mode)
     status = {fn = mods.obs_status.status, require_fort = false},
     feed = {fn = mods.obs_status.feed, require_fort = true},

@@ -532,7 +532,7 @@ function deconstruct(params)
     -- marked forbid during a past surface sweep) causes DestroyBuilding to cancel
     -- silently without any announcement. Claim contained components cleanly first.
     local unforbade = {}
-    if b.contained_items then
+    if df.building_actual:is_instance(b) and b.contained_items then
         for _, ci in ipairs(b.contained_items) do
             if ci.item and ci.item.flags.forbid then
                 ci.item.flags.forbid = false

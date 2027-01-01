@@ -294,8 +294,10 @@ function squad_order(params)
         local mo = df.squad_order_movest:new()
         mo.pos = pos
         sq.orders:insert('#', mo)
-        sq.cur_routine_idx = 1
-        return {squad_id = sq.id, order = 'move', pos = util.pos_tbl(pos), routine_idx = 1}
+        -- Routine 2 = Constant 12-month active duty (Routine 1 is Staggered Training with 6 off-duty months, Lesson #66)
+        sq.cur_routine_idx = 2
+        local leader_vacant = (#sq.positions > 0 and sq.positions[0].occupant < 0)
+        return {squad_id = sq.id, order = 'move', pos = util.pos_tbl(pos), routine_idx = 2, leader_vacant = leader_vacant}
     elseif order == 'kill' then
         local targets = params.target_unit_ids
         if type(targets) ~= 'table' or #targets == 0 then
@@ -315,8 +317,10 @@ function squad_order(params)
             util.fail('INVALID_ARG', 'No living targets provided for kill order')
         end
         sq.orders:insert('#', ko)
-        sq.cur_routine_idx = 1
-        return {squad_id = sq.id, order = 'kill', targets_count = added, routine_idx = 1}
+        -- Routine 2 = Constant 12-month active duty (never Staggered Training Routine 1, Lesson #66)
+        sq.cur_routine_idx = 2
+        local leader_vacant = (#sq.positions > 0 and sq.positions[0].occupant < 0)
+        return {squad_id = sq.id, order = 'kill', targets_count = added, routine_idx = 2, leader_vacant = leader_vacant}
     else
         util.fail('INVALID_ARG', 'squad_order order must be move|kill|train|cancel')
     end

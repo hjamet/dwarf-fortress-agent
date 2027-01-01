@@ -257,5 +257,17 @@
       "action": "squad-create"
     },
     "rule": "Garantie chef d'escouade slot 0 & munitions (Leçon #65) : DFHack addToSquad() rejette slot 0, laissant positions[0].occupant=-1 (ce qui paralyse update_ammo() en C++). Vérifier que positions[0].occupant ~= -1, désactiver CUTWOOD/MINE/HUNT sur les recrues, et utiliser un stock de carreaux sans coffres (--bins 0)."
+  },
+  {
+    "id": "subterranean_roof_breach_and_active_routine_guard",
+    "category": "militaire",
+    "when": {
+      "action_in": [
+        "squad_order",
+        "dig",
+        "civ_alert"
+      ]
+    },
+    "rule": "Audit anti-brèche plafond & routine active (Leçon #66) : (1) vérifier les trous OpenSpace à z+1 au-dessus de toute salle creusée à un niveau sous la surface (un arbre abattu perce le plafond z+1 et laisse les envahisseurs tomber dans les couloirs) et les boucher en ConstructedFloor ; (2) sur tout ordre move/kill, l'escouade doit être en routine active 12 mois (cur_routine_idx=2, jamais 1) avec un chef vivant en position 0."
   }
 ]

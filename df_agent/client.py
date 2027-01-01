@@ -250,6 +250,29 @@ class DFAgentClient:
     def deconstruct(self, building_id: int) -> dict[str, Any]:
         return self.call("deconstruct", {"building_id": building_id})
 
+    def carve_track(
+        self,
+        z: int,
+        *,
+        x1: int | None = None,
+        y1: int | None = None,
+        x2: int | None = None,
+        y2: int | None = None,
+        corner: str = "xy",
+        points: list[dict[str, int]] | None = None,
+        clear: bool = False,
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"z": z, "corner": corner, "clear": clear, "dry_run": dry_run}
+        if points is not None:
+            p["points"] = points
+        else:
+            p.update({"x1": x1, "y1": y1, "x2": x2, "y2": y2})
+        return self.call("carve_track", p)
+
+    def display_assign(self, building_id: int, item_id: int, *, unassign: bool = False) -> dict[str, Any]:
+        return self.call("display_assign", {"building_id": building_id, "item_id": item_id, "unassign": unassign})
+
     # --- Stockpiles & Zones ---
     def stockpile(
         self,
@@ -422,6 +445,57 @@ class DFAgentClient:
     def link_lever(self, lever_id: int, target_id: int, urgent: bool = False) -> dict[str, Any]:
         return self.call("link_lever", {"lever_id": lever_id, "target_id": target_id, "urgent": urgent})
 
+    def building_config(self, building_id: int, **kwargs: Any) -> dict[str, Any]:
+        p: dict[str, Any] = {"building_id": building_id}
+        for k, v in kwargs.items():
+            if v is not None:
+                p[k] = v
+        return self.call("building_config", p)
+
+    def animal_train(
+        self,
+        action: str = "list",
+        *,
+        unit_id: int | None = None,
+        trainer_id: int | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"action": action}
+        if unit_id is not None:
+            p["unit_id"] = unit_id
+        if trainer_id is not None:
+            p["trainer_id"] = trainer_id
+        return self.call("animal_train", p)
+
+    def minecart_route(
+        self,
+        action: str = "list",
+        *,
+        route_id: int | None = None,
+        name: str | None = None,
+        x: int | None = None,
+        y: int | None = None,
+        z: int | None = None,
+        stop_id: int | None = None,
+        stockpile_id: int | None = None,
+        mode: str | None = None,
+        vehicle_id: int | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"action": action}
+        for k, v in (
+            ("route_id", route_id),
+            ("name", name),
+            ("x", x),
+            ("y", y),
+            ("z", z),
+            ("stop_id", stop_id),
+            ("stockpile_id", stockpile_id),
+            ("mode", mode),
+            ("vehicle_id", vehicle_id),
+        ):
+            if v is not None:
+                p[k] = v
+        return self.call("minecart_route", p)
+
     def automation(self, *, preset: str | None = None, plugin: str | None = None, enable: bool | None = None) -> dict[str, Any]:
         p: dict[str, Any] = {}
         if preset:
@@ -466,13 +540,68 @@ class DFAgentClient:
         *,
         pos: dict[str, int] | None = None,
         target_unit_ids: list[int] | None = None,
+        route_id: int | None = None,
+        burrow_name: str | None = None,
     ) -> dict[str, Any]:
         p: dict[str, Any] = {"squad_id": squad_id, "order": order}
         if pos:
             p["pos"] = pos
         if target_unit_ids:
             p["target_unit_ids"] = target_unit_ids
+        if route_id is not None:
+            p["route_id"] = route_id
+        if burrow_name is not None:
+            p["burrow_name"] = burrow_name
         return self.call("squad_order", p)
+
+    def patrol_route(
+        self,
+        action: str = "list",
+        *,
+        name: str | None = None,
+        points: list[dict[str, Any]] | None = None,
+        route_id: int | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"action": action}
+        if name is not None:
+            p["name"] = name
+        if points is not None:
+            p["points"] = points
+        if route_id is not None:
+            p["route_id"] = route_id
+        return self.call("patrol_route", p)
+
+    def squad_mission(
+        self,
+        action: str = "status",
+        *,
+        squad_id: int | None = None,
+        squad_ids: list[int] | None = None,
+        site_id: int | None = None,
+        mission: str | None = None,
+        steal_livestock: bool = False,
+        free_captives: bool = False,
+        take_artifacts: bool = False,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"action": action}
+        if squad_id is not None:
+            p["squad_id"] = squad_id
+        if squad_ids:
+            p["squad_ids"] = squad_ids
+        if site_id is not None:
+            p["site_id"] = site_id
+        if mission is not None:
+            p["mission"] = mission
+        if steal_livestock:
+            p["steal_livestock"] = True
+        if free_captives:
+            p["free_captives"] = True
+        if take_artifacts:
+            p["take_artifacts"] = True
+        if limit is not None:
+            p["limit"] = limit
+        return self.call("squad_mission", p)
 
     def world_sites(
         self,
@@ -521,6 +650,33 @@ class DFAgentClient:
         if depot_id is not None:
             p["depot_id"] = depot_id
         return self.call("trade_execute", p)
+
+    # --- Governance: Petitions, Diplomacy, Nobles/Mandates & Justice ---
+    def petitions(self, action: str = "list", *, agreement_id: int | None = None) -> dict[str, Any]:
+        p: dict[str, Any] = {"action": action}
+        if agreement_id is not None:
+            p["agreement_id"] = agreement_id
+        return self.call("petitions", p)
+
+    def diplomacy(self) -> dict[str, Any]:
+        return self.call("diplomacy", {})
+
+    def nobles(self) -> dict[str, Any]:
+        return self.call("nobles", {})
+
+    def justice(
+        self,
+        action: str = "status",
+        *,
+        crime_id: int | None = None,
+        unit_id: int | None = None,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"action": action}
+        if crime_id is not None:
+            p["crime_id"] = crime_id
+        if unit_id is not None:
+            p["unit_id"] = unit_id
+        return self.call("justice", p)
 
     # --- Raw escape hatches ---
     def lua(self, code: str) -> dict[str, Any]:

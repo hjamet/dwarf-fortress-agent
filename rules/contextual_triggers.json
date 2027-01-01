@@ -9,6 +9,8 @@
         "stockpile-config",
         "squad-create",
         "burrow-box",
+        "patrol-route",
+        "minecart-route",
         "rename"
       ]
     },
@@ -28,7 +30,7 @@
     "when": {
       "chronicle_due": true
     },
-    "rule": "Chronique mensuelle due (Storytelling Antigravity -> Gemini, directives Henri 30-31/12/2026) : consulter la galerie des personnages phares de la sous-note puis df_cli.py lore (et unit-detail <id> sur 1 à 3 figures clés) pour (1) maintenir un casting resserré récurrent — suivre les quelques protagonistes qui sortent vraiment du lot d'un mois sur l'autre sans présenter chaque migrant ni toute la forteresse, afin qu'Henri retienne leurs noms et suive leurs arcs ; (2) sélectionner uniquement les traits, amours, goûts, croyances ou souvenirs utiles à la scène et les tisser en justification RP des actes et réactions (zéro liste-catalogue de trois traits en présentation directe) ; (3) règle stricte anti-spoiler — rédiger la chronique en français avec noms nains/français puis df_cli.py chronicle-mark en silence nominal, sans jamais spoiler ni résumer platement la partie dans les messages ordinaires tant qu'Henri n'a pas explicitement demandé la narration avec le skill dédié."
+    "rule": "Chronique mensuelle due (Storytelling Antigravity -> Gemini, directives Henri 30/12/2026–01/01/2027) : consulter la galerie des personnages phares de la sous-note puis df_cli.py lore (et unit-detail <id> sur 1 à 3 figures clés) pour (1) maintenir un casting resserré récurrent — suivre les quelques protagonistes qui sortent vraiment du lot d'un mois sur l'autre sans présenter chaque migrant ni toute la forteresse ; (2) tisser traits, amours, goûts, croyances ou souvenirs uniquement en justification RP (zéro liste-catalogue) ; (3) glisser ponctuellement un Spotlight Documentaire factuel concret sur le fonctionnement ou l'évolution d'une chaîne de production ou mécanique précise (teintures/vêtements, cuisine/festins, boucherie/poissonnerie, énergie hydraulique/éolienne, wagonnets, forges, justice, diplomatie…) pour alimenter les zooms documentaires de Gemini sans rien inventer ; (4) règle stricte anti-spoiler — rédiger en français (noms nains/français) puis df_cli.py chronicle-mark en silence nominal, sans jamais spoiler la partie dans les messages ordinaires."
   },
   {
     "id": "storytelling_monumental_ambition",
@@ -292,6 +294,42 @@
         "fort"
       ]
     },
-    "rule": "Spécialisation native des métiers DF v53 + Marteau Rouge (Henri, 01/01/2027 — Leçon #68) : dès 20 citoyens adultes, exécuter df_cli.py work-detail specialize (et le relancer à chaque vague de migrants, construction de nouveaux ateliers ou perte de maîtres) pour confier chaque métier sensible à la qualité à de petites guildes françaises dédiées en mode OnlySelectedDoesThis (2 spécialistes par atelier, hors militaires et citoyens murés/inaccessibles), en activant automatiquement le Marteau Rouge (only_do_assigned_jobs=true) sur les spécialistes civils purs dès que >= 50  des adultes restent libres pour Haulers/Orderlies/Stonecutters afin que les tâches prioritaires démarrent instantanément sans distraction de transport."
+    "rule": "Spécialisation native des métiers DF v53 + Marteau Rouge (Henri, 01/01/2027 — Leçon #68) : dès 20 citoyens adultes, exécuter df_cli.py work-detail specialize (et le relancer à chaque vague de migrants, construction de nouveaux ateliers ou perte de maîtres) pour confier chaque métier sensible à la qualité à de petites guildes françaises dédiées en mode OnlySelectedDoesThis (2 spécialistes par atelier, hors militaires et citoyens murés/inaccessibles), en activant automatiquement le Marteau Rouge (only_do_assigned_jobs=true) sur les spécialistes civils purs dès que >= 50 % des adultes restent libres pour Haulers/Orderlies/Stonecutters afin que les tâches prioritaires démarrent instantanément sans distraction de transport."
+  },
+  {
+    "id": "novelty_mechanics_exploration",
+    "category": "architecture",
+    "when": {
+      "citizens_ge": 25,
+      "drinks_per_citizen_ge": 6,
+      "invaders_eq": 0
+    },
+    "rule": "Règle permanente de nouveauté scénaristique et mécanique (Henri, 01/01/2027 — Anti-répétition) : éviter de répéter les mêmes constructions (ex. empiler des statues identiques) et privilégier en priorité l'exploration de mécaniques natives de Dwarf Fortress encore jamais mises en œuvre dans la forteresse — expéditions d'escouades hors carte (squad-mission recon/raid/steal_livestock/pillage), tours de guet et rondes (patrol-route + squad-order patrol), énergie mécanique et hydraulique (water_wheel_ns/ew, windmill, gear_assembly, axle_*, screw_pump_* et générateurs de brume rafraîchissante), wagonnets (carve-track, track_*, rollers_*, track_stop, minecart-route), plaques de pression automatisées (building-config + link-lever), balistes/catapultes/lance-carreaux v53 (bolt_thrower) et pieux rétractables (upright_spike), industrie du magma (magma_forge/smelter/kiln/glass_furnace), dressage d'animaux de guerre/chasse (animal-train), apiculture (hive/hydromel), vitraux, vêtements/teintures, cuisine/festins et porcelaine."
+  },
+  {
+    "id": "display_furniture_and_deconstruct_forbid_guard",
+    "category": "construction",
+    "when": {
+      "action_in": [
+        "build",
+        "deconstruct",
+        "display_assign"
+      ]
+    },
+    "rule": "Piedestaux et demontage de pieges DF v53 (Lecon #69) : (1) pour exposer un artefact ou objet sur un piedestal/vitrine, utiliser exclusivement df_cli.py display-assign <building_id> <item_id> afin d'attacher la reference reciproque general_ref_building_display_furniturest (sans laquelle PutItemOnDisplay boucle sans jamais etre pris) ; (2) df_cli.py deconstruct leve automatiquement tout flag forbid residuel sur les composants internes d'un piege afin d'eviter l'annulation silencieuse de DestroyBuilding."
+  },
+  {
+    "id": "governance_petitions_mandates_justice",
+    "category": "organisation",
+    "when": {
+      "action_in": [
+        "petitions",
+        "nobles",
+        "diplomacy",
+        "justice",
+        "fort"
+      ]
+    },
+    "rule": "Gouvernance complète DF v53 (Henri, 01/01/2027) : inspecter régulièrement df_cli.py petitions list (accepter/rejeter sciemment temples, halls de guilde et résidents comme les tueurs de monstres au lieu de les laisser expirer), df_cli.py nobles (honorer les mandats Make avant échéance et respecter les interdictions Export pour éviter les violations de mandat, équiper les suites du Maire/Baron), df_cli.py diplomacy (suivre guerres/alliances/tributs et liaisons) et df_cli.py justice status (nommer SHERIFF/CAPTAIN_OF_THE_GUARD + chaînes/cages de donjon et juger les crimes découverts 100 % fair-play)."
   }
 ]

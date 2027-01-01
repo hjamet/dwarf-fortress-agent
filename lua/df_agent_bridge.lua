@@ -23,6 +23,7 @@ local function load_modules()
         act_mgmt = reqscript('internal/df_agent/act_mgmt'),
         act_military = reqscript('internal/df_agent/act_military'),
         act_trade = reqscript('internal/df_agent/act_trade'),
+        act_gov = reqscript('internal/df_agent/act_gov'),
     }
 end
 
@@ -122,8 +123,10 @@ local handlers = {
     cancel_dig = {fn = mods.act_build.cancel_dig, require_fort = true},
     blueprint = {fn = mods.act_build.blueprint, require_fort = true},
     build = {fn = mods.act_build.build, require_fort = true},
+    carve_track = {fn = mods.act_build.carve_track, require_fort = true},
     set_farm = {fn = mods.act_build.set_farm, require_fort = true},
     deconstruct = {fn = mods.act_build.deconstruct, require_fort = true},
+    display_assign = {fn = mods.act_build.display_assign, require_fort = true},
 
     -- Stockpiles, Zones & Pastures
     stockpile = {fn = mods.act_zones.stockpile, require_fort = true},
@@ -144,13 +147,18 @@ local handlers = {
     pull_lever = {fn = mods.act_mgmt.pull_lever, require_fort = true},
     automation = {fn = mods.act_mgmt.automation, require_fort = true},
     link_lever = {fn = mods.act_mgmt.link_lever, require_fort = true},
+    building_config = {fn = mods.act_mgmt.building_config, require_fort = true},
+    animal_train = {fn = mods.act_mgmt.animal_train, require_fort = true},
+    minecart_route = {fn = mods.act_mgmt.minecart_route, require_fort = true},
 
-    -- Military, Burrows & Alerts
+    -- Military, Burrows, Patrols & Off-Map Expeditions
     burrow_box = {fn = mods.act_military.burrow_box, require_fort = true},
     civ_alert = {fn = mods.act_military.civ_alert, require_fort = true},
     squad_create = {fn = mods.act_military.squad_create, require_fort = true},
     squad_assign = {fn = mods.act_military.squad_assign, require_fort = true},
     squad_order = {fn = mods.act_military.squad_order, require_fort = true},
+    patrol_route = {fn = mods.act_military.patrol_route, require_fort = true},
+    squad_mission = {fn = mods.act_military.squad_mission, require_fort = true},
     world_sites = {fn = mods.act_military.world_sites, require_fort = true},
 
     -- Trade Depot & Caravans (100% fair-play native hauling & broker)
@@ -158,6 +166,12 @@ local handlers = {
     trade_broker = {fn = mods.act_trade.trade_broker, require_fort = true},
     trade_bring = {fn = mods.act_trade.trade_bring, require_fort = true},
     trade_execute = {fn = mods.act_trade.trade_execute, require_fort = true},
+
+    -- Governance: Petitions, Diplomacy, Nobles/Mandates & Justice
+    petitions = {fn = mods.act_gov.petitions, require_fort = true},
+    diplomacy = {fn = mods.act_gov.diplomacy, require_fort = true},
+    nobles = {fn = mods.act_gov.nobles, require_fort = true},
+    justice = {fn = mods.act_gov.justice, require_fort = true},
 
     -- Escape Hatches & Live Reload
     lua = {

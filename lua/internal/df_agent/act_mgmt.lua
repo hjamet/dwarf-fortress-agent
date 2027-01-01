@@ -84,6 +84,45 @@ local ORDER_ALIASES = {
     spiked_ball = {job = 'MakeTrapComponent', item_subtype = 'ITEM_TRAPCOMP_SPIKEDBALL'},
     giant_axe_blade = {job = 'MakeTrapComponent', item_subtype = 'ITEM_TRAPCOMP_GIANTAXEBLADE'},
     menacing_spike = {job = 'MakeTrapComponent', item_subtype = 'ITEM_TRAPCOMP_MENACINGSPIKE'},
+    -- Minecarts, Hydraulics & Power
+    minecart = {job = 'MakeTool', item_subtype = 'ITEM_TOOL_MINECART', material_category = {'wood'}},
+    metal_minecart = {job = 'MakeTool', item_subtype = 'ITEM_TOOL_MINECART'},
+    pipe_section = {job = 'MakePipeSection', material_category = {'wood'}},
+    metal_pipe_section = {job = 'MakePipeSection'},
+    corkscrew = {job = 'MakeTrapComponent', item_subtype = 'ITEM_TRAPCOMP_ENORMOUSCORKSCREW', material_category = {'wood'}},
+    metal_corkscrew = {job = 'MakeTrapComponent', item_subtype = 'ITEM_TRAPCOMP_ENORMOUSCORKSCREW'},
+    millstone = {job = 'ConstructMillstone', material = 'INORGANIC'},
+    quern = {job = 'ConstructQuern', material = 'INORGANIC'},
+    -- Siege Engines & Ammo (including DF v53 Bolt Thrower)
+    ballista_parts = {job = 'ConstructBallistaParts', material_category = {'wood'}},
+    catapult_parts = {job = 'ConstructCatapultParts', material_category = {'wood'}},
+    bolt_thrower_parts = {job = 'ConstructBoltThrowerParts', material_category = {'wood'}},
+    ballista_arrow = {job = 'MakeAmmo', item_type = 'SIEGEAMMO', item_subtype = 'ITEM_SIEGEAMMO_BALLISTA', material_category = {'wood'}},
+    ballista_arrowhead = {job = 'MakeBallistaArrowHead'},
+    assemble_ballista_arrow = {job = 'AssembleSiegeAmmo'},
+    animal_trap = {job = 'MakeAnimalTrap', material_category = {'wood'}},
+    -- Glass, Chains, Rope, Beekeeping, Paper/Library, Soap & Architecture
+    raw_glass = {job = 'MakeRawGlass'},
+    glass_window = {job = 'MakeWindow', material = 'GLASS_GREEN'},
+    chain = {job = 'MakeChain'},
+    rope = {job = 'MakeChain', material_category = {'cloth'}},
+    hive = {job = 'MakeTool', item_subtype = 'ITEM_TOOL_HIVE', material = 'INORGANIC'},
+    wood_hive = {job = 'MakeTool', item_subtype = 'ITEM_TOOL_HIVE', material_category = {'wood'}},
+    quire = {job = 'CustomReaction', reaction = 'MAKE_QUIRE'},
+    paper_slurry = {job = 'CustomReaction', reaction = 'MAKE_SLURRY_FROM_PLANT'},
+    paper_sheet = {job = 'CustomReaction', reaction = 'PRESS_PLANT_PAPER'},
+    scroll_rollers = {job = 'MakeTool', item_subtype = 'ITEM_TOOL_SCROLL_ROLLERS', material_category = {'wood'}},
+    book_binding = {job = 'MakeTool', item_subtype = 'ITEM_TOOL_BOOK_BINDING', material_category = {'wood'}},
+    lye = {job = 'MakeLye'},
+    potash = {job = 'MakePotashFromAsh'},
+    soap = {job = 'CustomReaction', reaction = 'MAKE_SOAP_FROM_TALLOW'},
+    oil_soap = {job = 'CustomReaction', reaction = 'MAKE_SOAP_FROM_OIL'},
+    press_honeycomb = {job = 'CustomReaction', reaction = 'PRESS_HONEYCOMB'},
+    mead = {job = 'CustomReaction', reaction = 'MAKE_MEAD'},
+    floodgate = {job = 'ConstructFloodgate', material = 'INORGANIC'},
+    hatch = {job = 'ConstructHatchCover', material = 'INORGANIC'},
+    grate = {job = 'ConstructGrate', material = 'INORGANIC'},
+    bag = {job = 'ConstructBag', material_category = {'cloth'}},
 }
 
 function order_add(params)
@@ -1052,8 +1091,10 @@ function link_lever(params)
     local tid = util.req_int(params, 'target_id')
     local lever = util.resolve_building(lid)
     local target = util.resolve_building(tid)
-    if not (df.building_trapst:is_instance(lever) and lever.trap_type == df.trap_type.Lever) then
-        util.fail('INVALID_ARG', ('Building #%d is not a lever'):format(lid))
+    local is_trigger = df.building_trapst:is_instance(lever)
+        and (lever.trap_type == df.trap_type.Lever or lever.trap_type == df.trap_type.PressurePlate)
+    if not is_trigger then
+        util.fail('INVALID_ARG', ('Building #%d is neither a Lever nor a PressurePlate'):format(lid))
     end
     local lever_pos = xyz2pos(lever.centerx, lever.centery, lever.z)
     local mechs = {}
@@ -1097,10 +1138,425 @@ function link_lever(params)
     return {
         queued = true,
         lever_id = lid,
+        trigger_type = df.trap_type[lever.trap_type] or tostring(lever.trap_type),
         target_id = tid,
         job_id = job.id,
         mechanisms = {mechs[1].id, mechs[2].id},
     }
+end
+
+-- Unified native configuration for PressurePlate, SiegeEngine (BoltThrower/Ballista/Catapult),
+-- Hive, and TrackStop buildings (matches vanilla DF building property sheets).
+local SIEGE_ACTIONS = {
+    not_in_use = df.siegeengine_action.NotInUse,
+    keep_loaded = df.siegeengine_action.KeepLoaded,
+    prepare_to_fire = df.siegeengine_action.PrepareToFire,
+    fire_at_will = df.siegeengine_action.FireAtWill,
+    practice_fire = df.siegeengine_action.PracticeFire,
+}
+
+local SIEGE_FACINGS = {
+    north = df.siegeengine_orientation.North,
+    northeast = df.siegeengine_orientation.Northeast,
+    east = df.siegeengine_orientation.East,
+    southeast = df.siegeengine_orientation.Southeast,
+    south = df.siegeengine_orientation.South,
+    southwest = df.siegeengine_orientation.Southwest,
+    west = df.siegeengine_orientation.West,
+    northwest = df.siegeengine_orientation.Northwest,
+}
+
+function building_config(params)
+    local bid = util.req_int(params, 'building_id')
+    local b = util.resolve_building(bid)
+
+    if df.building_trapst:is_instance(b) and b.trap_type == df.trap_type.PressurePlate then
+        local pi = b.plate_info
+        for _, flag_name in ipairs({'citizens', 'units', 'water', 'magma', 'track', 'resets'}) do
+            if params[flag_name] ~= nil then
+                pi.flags[flag_name] = not not params[flag_name]
+            end
+        end
+        for _, num_field in ipairs({'unit_min', 'unit_max', 'water_min', 'water_max', 'magma_min', 'magma_max', 'track_min', 'track_max'}) do
+            if params[num_field] ~= nil then
+                pi[num_field] = util.req_int(params, num_field)
+            end
+        end
+        return {
+            building_id = b.id,
+            kind = 'PressurePlate',
+            flags = {
+                citizens = pi.flags.citizens,
+                units = pi.flags.units,
+                water = pi.flags.water,
+                magma = pi.flags.magma,
+                track = pi.flags.track,
+                resets = pi.flags.resets,
+            },
+            unit_min = pi.unit_min, unit_max = pi.unit_max,
+            water_min = pi.water_min, water_max = pi.water_max,
+            magma_min = pi.magma_min, magma_max = pi.magma_max,
+            track_min = pi.track_min, track_max = pi.track_max,
+        }
+    end
+
+    if df.building_trapst:is_instance(b) and b.trap_type == df.trap_type.TrackStop then
+        local tsi = b.track_stop_info
+        if params.friction ~= nil then
+            tsi.friction = util.req_int(params, 'friction')
+        end
+        if params.dump_dir ~= nil then
+            local d = tostring(params.dump_dir):lower()
+            if d == 'none' then
+                tsi.track_flags.use_dump = false
+                tsi.dump_x_shift = 0
+                tsi.dump_y_shift = 0
+            elseif d == 'n' or d == 'north' then
+                tsi.track_flags.use_dump = true; tsi.dump_x_shift = 0; tsi.dump_y_shift = -1
+            elseif d == 's' or d == 'south' then
+                tsi.track_flags.use_dump = true; tsi.dump_x_shift = 0; tsi.dump_y_shift = 1
+            elseif d == 'e' or d == 'east' then
+                tsi.track_flags.use_dump = true; tsi.dump_x_shift = 1; tsi.dump_y_shift = 0
+            elseif d == 'w' or d == 'west' then
+                tsi.track_flags.use_dump = true; tsi.dump_x_shift = -1; tsi.dump_y_shift = 0
+            else
+                util.fail('INVALID_ARG', 'dump_dir must be none|north|south|east|west')
+            end
+        end
+        return {
+            building_id = b.id,
+            kind = 'TrackStop',
+            friction = tsi.friction,
+            use_dump = tsi.track_flags.use_dump,
+            dump_x_shift = tsi.dump_x_shift,
+            dump_y_shift = tsi.dump_y_shift,
+        }
+    end
+
+    if df.building_siegeenginest:is_instance(b) then
+        if params.siege_action ~= nil then
+            local a = SIEGE_ACTIONS[tostring(params.siege_action):lower()]
+            if a == nil then
+                util.fail('INVALID_ARG', 'siege_action must be not_in_use|keep_loaded|prepare_to_fire|fire_at_will|practice_fire')
+            end
+            b.action = a
+        end
+        if params.facing ~= nil then
+            local f = SIEGE_FACINGS[tostring(params.facing):lower()]
+            if f == nil then
+                util.fail('INVALID_ARG', 'facing must be north|northeast|east|southeast|south|southwest|west|northwest')
+            end
+            b.facing = f
+            b.resting_orientation = f
+        end
+        return {
+            building_id = b.id,
+            kind = 'SiegeEngine',
+            siege_type = df.siegeengine_type[b.type] or tostring(b.type),
+            action = df.siegeengine_action[b.action] or tostring(b.action),
+            facing = df.siegeengine_orientation[b.facing] or tostring(b.facing),
+        }
+    end
+
+    if df.building_hivest:is_instance(b) then
+        if params.do_install ~= nil then b.hive_flags.do_install = not not params.do_install end
+        if params.do_gather ~= nil then b.hive_flags.do_gather = not not params.do_gather end
+        return {
+            building_id = b.id,
+            kind = 'Hive',
+            do_install = b.hive_flags.do_install,
+            do_gather = b.hive_flags.do_gather,
+        }
+    end
+
+    util.fail('INVALID_ARG', ('Building #%d (%s) is not a PressurePlate, TrackStop, SiegeEngine, or Hive'):format(
+        bid, df.building_type[b:getType()] or tostring(b:getType())))
+end
+
+-- Native Animal Training (tame caged/wild animals, or train war / hunting animals).
+function animal_train(params)
+    local action = (params.action or 'list'):lower()
+    local assigns = df.global.plotinfo.training.training_assignments
+    local by_animal = {}
+    for idx, ta in ipairs(assigns) do
+        by_animal[ta.animal_id] = {idx = idx, ta = ta}
+    end
+
+    local function caste_flags(u)
+        local cr = df.creature_raw.find(u.race)
+        local ca = cr and cr.caste[u.caste] or nil
+        if not ca then return false, false, false end
+        return not not ca.flags.TRAINABLE_WAR,
+               not not ca.flags.TRAINABLE_HUNTING,
+               not not ca.flags.PET_EXOTIC
+    end
+
+    if action == 'list' then
+        local out = {}
+        local my_civ = df.global.plotinfo.civ_id
+        for _, u in ipairs(df.global.world.units.active) do
+            if not dfhack.units.isDead(u) and not dfhack.units.isCitizen(u)
+               and not u.flags1.merchant and not u.flags1.diplomat and not u.flags1.active_invader then
+                local owned = (u.civ_id == my_civ and u.flags1.tame)
+                local caged = u.flags1.caged and (u.civ_id == -1 or u.civ_id == my_civ)
+                if owned or caged then
+                    local war_ok, hunt_ok, exotic = caste_flags(u)
+                    local rec = by_animal[u.id]
+                    if war_ok or hunt_ok or caged or rec then
+                        local cr = df.creature_raw.find(u.race)
+                        table.insert(out, {
+                            id = u.id,
+                            race = cr and cr.creature_id or tostring(u.race),
+                            name = util.visible_unit_name(u),
+                            tame = u.flags1.tame,
+                            caged = u.flags1.caged,
+                            training_level = df.animal_training_level[u.training_level] or tostring(u.training_level),
+                            profession = df.profession[u.profession] or tostring(u.profession),
+                            war_trainable = war_ok,
+                            hunt_trainable = hunt_ok,
+                            exotic = exotic,
+                            assigned = rec and {
+                                trainer_id = rec.ta.trainer_id,
+                                any_trainer = rec.ta.flags.any_trainer,
+                                train_war = rec.ta.flags.train_war,
+                                train_hunt = rec.ta.flags.train_hunt,
+                            } or nil,
+                        })
+                    end
+                end
+            end
+        end
+        return {count = #out, animals = util.arr(out)}
+    end
+
+    local uid = util.req_int(params, 'unit_id')
+    local u = util.resolve_unit(uid)
+    if dfhack.units.isDead(u) then
+        util.fail('INVALID_ARG', ('Unit #%d is dead'):format(uid))
+    end
+    local existing = by_animal[uid]
+
+    if action == 'clear' then
+        if not existing then
+            return {action = 'clear', unit_id = uid, removed = false}
+        end
+        local ta = existing.ta
+        assigns:erase(existing.idx)
+        ta:delete()
+        return {action = 'clear', unit_id = uid, removed = true}
+    end
+
+    if action ~= 'tame' and action ~= 'war' and action ~= 'hunting' then
+        util.fail('INVALID_ARG', 'animal_train action must be list|tame|war|hunting|clear')
+    end
+
+    local war_ok, hunt_ok = caste_flags(u)
+    if action == 'war' and not war_ok then
+        util.fail('BLOCKED', ('Unit #%d (%s) is not war-trainable (no TRAINABLE_WAR caste flag)'):format(uid, util.visible_unit_name(u)))
+    end
+    if action == 'hunting' and not hunt_ok then
+        util.fail('BLOCKED', ('Unit #%d (%s) is not hunting-trainable (no TRAINABLE_HUNTING caste flag)'):format(uid, util.visible_unit_name(u)))
+    end
+    if (action == 'war' or action == 'hunting') and not u.flags1.tame then
+        util.fail('BLOCKED', ('Unit #%d must be tame before %s training'):format(uid, action))
+    end
+    if action == 'tame' and u.civ_id >= 0 and u.civ_id ~= df.global.plotinfo.civ_id then
+        util.fail('BLOCKED', ('Unit #%d belongs to foreign civilization #%d and cannot be tamed in vanilla DF'):format(uid, u.civ_id))
+    end
+
+    local trainer_id = params.trainer_id and util.req_int(params, 'trainer_id') or -1
+    if trainer_id >= 0 then
+        util.resolve_unit(trainer_id)
+    end
+
+    local ta = existing and existing.ta or nil
+    if not ta then
+        ta = df.training_assignment:new()
+        ta.animal_id = uid
+        assigns:insert('#', ta)
+    end
+    ta.trainer_id = trainer_id
+    ta.flags.any_trainer = (trainer_id < 0)
+    ta.flags.any_unassigned_trainer = false
+    ta.flags.train_war = (action == 'war')
+    ta.flags.train_hunt = (action == 'hunting')
+
+    return {
+        action = action,
+        unit_id = uid,
+        name = util.visible_unit_name(u),
+        trainer_id = ta.trainer_id,
+        any_trainer = ta.flags.any_trainer,
+        train_war = ta.flags.train_war,
+        train_hunt = ta.flags.train_hunt,
+    }
+end
+
+-- Native Minecart Hauling Routes (create/list/add_stop/link_stockpile/assign_vehicle/delete).
+function minecart_route(params)
+    local utils = require('utils')
+    local action = (params.action or 'list'):lower()
+    local hauling = df.global.plotinfo.hauling
+
+    local function find_route(rid)
+        for i, r in ipairs(hauling.routes) do
+            if r.id == rid then return r, i end
+        end
+        return nil, nil
+    end
+
+    if action == 'list' then
+        local routes = {}
+        for _, r in ipairs(hauling.routes) do
+            local stops = {}
+            for _, st in ipairs(r.stops) do
+                local links = {}
+                for _, lk in ipairs(st.stockpiles) do
+                    table.insert(links, {
+                        building_id = lk.building_id,
+                        take = lk.mode.take,
+                        give = lk.mode.give,
+                    })
+                end
+                table.insert(stops, {
+                    id = st.id,
+                    name = util.utf8(st.name),
+                    pos = util.pos_tbl(st.pos),
+                    stockpiles = util.arr(links),
+                })
+            end
+            local vids = {}
+            for _, vid in ipairs(r.vehicle_ids) do table.insert(vids, vid) end
+            table.insert(routes, {
+                id = r.id,
+                name = util.utf8(r.name),
+                vehicle_ids = util.arr(vids),
+                stops = util.arr(stops),
+            })
+        end
+        local free_vehicles = {}
+        for _, v in ipairs(df.global.world.vehicles.active) do
+            if v and v.route_id == -1 then
+                table.insert(free_vehicles, {vehicle_id = v.id, item_id = v.item_id})
+            end
+        end
+        return {
+            routes = util.arr(routes),
+            free_vehicles = util.arr(free_vehicles),
+        }
+    end
+
+    if action == 'create' then
+        local name = util.req_str(params, 'name')
+        local r = df.hauling_route:new()
+        r.id = hauling.next_id
+        hauling.next_id = hauling.next_id + 1
+        r.name = util.df_str(name)
+        hauling.routes:insert('#', r)
+        return {action = 'create', route_id = r.id, name = name}
+    end
+
+    local rid = util.req_int(params, 'route_id')
+    local route, ridx = find_route(rid)
+    if not route then
+        util.fail('NOT_FOUND', ('Hauling route #%d not found'):format(rid))
+    end
+
+    if action == 'add_stop' then
+        local pos = util.req_pos(params)
+        local sname = params.name or ('Arrêt ' .. tostring(#route.stops + 1))
+        local next_sid = 1
+        for _, st in ipairs(route.stops) do
+            if st.id >= next_sid then next_sid = st.id + 1 end
+        end
+        local st = df.hauling_stop:new()
+        st.id = next_sid
+        st.name = util.df_str(sname)
+        st.pos = pos
+        st.cart_id = -1
+        route.stops:insert('#', st)
+        return {
+            action = 'add_stop',
+            route_id = route.id,
+            stop_id = st.id,
+            name = sname,
+            pos = util.pos_tbl(pos),
+        }
+    elseif action == 'link_stockpile' then
+        local stop_id = util.req_int(params, 'stop_id')
+        local sp_id = util.req_int(params, 'stockpile_id')
+        local mode = (params.mode or 'take'):lower()
+        if mode ~= 'take' and mode ~= 'give' then
+            util.fail('INVALID_ARG', 'link_stockpile mode must be take|give')
+        end
+        local sp = util.resolve_building(sp_id)
+        if not df.building_stockpilest:is_instance(sp) then
+            util.fail('INVALID_ARG', ('Building #%d is not a stockpile'):format(sp_id))
+        end
+        local target_stop = nil
+        for _, st in ipairs(route.stops) do
+            if st.id == stop_id then target_stop = st break end
+        end
+        if not target_stop then
+            util.fail('NOT_FOUND', ('Stop #%d not found on route #%d'):format(stop_id, route.id))
+        end
+        local lk = df.route_stockpile_link:new()
+        lk.building_id = sp.id
+        lk.mode.take = (mode == 'take')
+        lk.mode.give = (mode == 'give')
+        target_stop.stockpiles:insert('#', lk)
+        return {
+            action = 'link_stockpile',
+            route_id = route.id,
+            stop_id = stop_id,
+            stockpile_id = sp.id,
+            mode = mode,
+        }
+    elseif action == 'assign_vehicle' then
+        if #route.stops == 0 then
+            util.fail('BLOCKED', ('Route #%d has no stops defined; add at least one stop first'):format(route.id))
+        end
+        local chosen = nil
+        if params.vehicle_id ~= nil then
+            local vid = util.req_int(params, 'vehicle_id')
+            chosen = utils.binsearch(df.global.world.vehicles.active, vid, 'id')
+            if not chosen then
+                util.fail('NOT_FOUND', ('Active vehicle #%d not found'):format(vid))
+            end
+        else
+            for _, v in ipairs(df.global.world.vehicles.active) do
+                if v and v.route_id == -1 then chosen = v break end
+            end
+            if not chosen then
+                util.fail('BLOCKED', 'No unassigned minecart available; craft a minecart first (order-add minecart)')
+            end
+        end
+        for _, old_vid in ipairs(route.vehicle_ids) do
+            local ov = utils.binsearch(df.global.world.vehicles.all, old_vid, 'id')
+            if ov then ov.route_id = -1 end
+        end
+        route.vehicle_ids:resize(0)
+        route.vehicle_stops:resize(0)
+        route.vehicle_ids:insert('#', chosen.id)
+        route.vehicle_stops:insert('#', 0)
+        chosen.route_id = route.id
+        return {
+            action = 'assign_vehicle',
+            route_id = route.id,
+            vehicle_id = chosen.id,
+            item_id = chosen.item_id,
+        }
+    elseif action == 'delete' then
+        for _, vid in ipairs(route.vehicle_ids) do
+            local v = utils.binsearch(df.global.world.vehicles.all, vid, 'id')
+            if v then v.route_id = -1 end
+        end
+        hauling.routes:erase(ridx)
+        route:delete()
+        return {action = 'delete', route_id = rid, deleted = true}
+    else
+        util.fail('INVALID_ARG', 'minecart_route action must be list|create|add_stop|link_stockpile|assign_vehicle|delete')
+    end
 end
 
 -- Fair-play native-equivalent kitchen & UI presets only (zero speed/cheat hacks).

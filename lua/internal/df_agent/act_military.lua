@@ -321,9 +321,537 @@ function squad_order(params)
         sq.cur_routine_idx = 2
         local leader_vacant = (#sq.positions > 0 and sq.positions[0].occupant < 0)
         return {squad_id = sq.id, order = 'kill', targets_count = added, routine_idx = 2, leader_vacant = leader_vacant}
+    elseif order == 'patrol' then
+        local rid = util.req_int(params, 'route_id')
+        local found = nil
+        for _, r in ipairs(df.global.plotinfo.waypoints.routes) do
+            if r.id == rid then found = r break end
+        end
+        if not found then
+            util.fail('NOT_FOUND', ('Patrol route #%d not found'):format(rid))
+        end
+        if #found.points == 0 then
+            util.fail('BLOCKED', ('Patrol route #%d has no waypoints'):format(rid))
+        end
+        local po = df.squad_order_patrol_routest:new()
+        po.route_id = found.id
+        sq.orders:insert('#', po)
+        sq.cur_routine_idx = 2
+        return {
+            squad_id = sq.id,
+            order = 'patrol',
+            route_id = found.id,
+            route_name = util.utf8(found.name),
+            routine_idx = 2,
+        }
+    elseif order == 'defend_burrow' then
+        local bname = util.req_str(params, 'burrow_name')
+        local burrow = dfhack.burrows.findByName(bname)
+        if not burrow then
+            util.fail('NOT_FOUND', ('Burrow "%s" not found'):format(bname))
+        end
+        local bo = df.squad_order_defend_burrowsst:new()
+        bo.burrows:insert('#', burrow.id)
+        sq.orders:insert('#', bo)
+        sq.cur_routine_idx = 2
+        return {
+            squad_id = sq.id,
+            order = 'defend_burrow',
+            burrow_id = burrow.id,
+            burrow_name = bname,
+            routine_idx = 2,
+        }
     else
-        util.fail('INVALID_ARG', 'squad_order order must be move|kill|train|cancel')
+        util.fail('INVALID_ARG', 'squad_order order must be move|kill|patrol|defend_burrow|train|cancel')
     end
+end
+
+-- Native Patrol Routes & Waypoints (for watchtowers, rampart guards, and cavern patrols).
+function patrol_route(params)
+    local action = (params.action or 'list'):lower()
+    local wp = df.global.plotinfo.waypoints
+
+    local function point_map()
+        local m = {}
+        for _, pt in ipairs(wp.points) do m[pt.id] = pt end
+        return m
+    end
+
+    if action == 'list' then
+        local pmap = point_map()
+        local routes = {}
+        for _, r in ipairs(wp.routes) do
+            local pts = {}
+            for _, pid in ipairs(r.points) do
+                local pt = pmap[pid]
+                table.insert(pts, {
+                    id = pid,
+                    name = pt and util.utf8(pt.name) or '',
+                    pos = pt and util.pos_tbl(pt.pos) or nil,
+                })
+            end
+            table.insert(routes, {
+                id = r.id,
+                name = util.utf8(r.name),
+                points = util.arr(pts),
+            })
+        end
+        return {routes = util.arr(routes)}
+    end
+
+    if action == 'create' then
+        local name = util.req_str(params, 'name')
+        local pts = params.points
+        if type(pts) ~= 'table' or #pts < 2 then
+            util.fail('INVALID_ARG', 'patrol_route create requires "points" array with at least 2 {x,y,z} waypoints')
+        end
+        local validated = {}
+        for i, p in ipairs(pts) do
+            local pos = xyz2pos(math.floor(tonumber(p.x)), math.floor(tonumber(p.y)), math.floor(tonumber(p.z)))
+            if not dfhack.maps.isValidTilePos(pos) then
+                util.fail('INVALID_ARG', ('Waypoint %d (%d,%d,%d) out of map bounds'):format(i, pos.x, pos.y, pos.z))
+            end
+            local des = dfhack.maps.getTileFlags(pos)
+            if des and des.hidden then
+                util.fail('BLOCKED', ('Waypoint %d (%d,%d,%d) is hidden (fog of war)'):format(i, pos.x, pos.y, pos.z))
+            end
+            table.insert(validated, {pos = pos, label = p.name or (name .. ' #' .. tostring(i))})
+        end
+
+        local route = df.routest:new()
+        route.id = wp.next_route_id
+        wp.next_route_id = wp.next_route_id + 1
+        route.name = util.df_str(name)
+
+        local created_pts = {}
+        for _, v in ipairs(validated) do
+            local pt = df.pointst:new()
+            pt.id = wp.next_point_id
+            wp.next_point_id = wp.next_point_id + 1
+            pt.name = util.df_str(v.label)
+            pt.pos = v.pos
+            pt.tile = 33
+            pt.fg_color = 11
+            pt.bg_color = 1
+            wp.points:insert('#', pt)
+            route.points:insert('#', pt.id)
+            table.insert(created_pts, {id = pt.id, name = v.label, pos = util.pos_tbl(v.pos)})
+        end
+        wp.routes:insert('#', route)
+
+        return {
+            action = 'create',
+            route_id = route.id,
+            name = name,
+            points = util.arr(created_pts),
+        }
+    end
+
+    if action == 'delete' then
+        local rid = util.req_int(params, 'route_id')
+        local ridx, route = nil, nil
+        for i, r in ipairs(wp.routes) do
+            if r.id == rid then ridx = i; route = r; break end
+        end
+        if not route then
+            util.fail('NOT_FOUND', ('Patrol route #%d not found'):format(rid))
+        end
+        -- Clear any squad patrol order pointing to this route first
+        local group_id = df.global.plotinfo.group_id
+        for _, sq in ipairs(df.global.world.squads.all) do
+            if sq.entity_id == group_id then
+                for i = #sq.orders - 1, 0, -1 do
+                    local ord = sq.orders[i]
+                    if df.squad_order_patrol_routest:is_instance(ord) and ord.route_id == rid then
+                        sq.orders:erase(i)
+                        ord:delete()
+                    end
+                end
+            end
+        end
+        -- Delete waypoints used solely by this route
+        local pt_ids = {}
+        for _, pid in ipairs(route.points) do pt_ids[pid] = true end
+        wp.routes:erase(ridx)
+        route:delete()
+        for _, other in ipairs(wp.routes) do
+            for _, pid in ipairs(other.points) do pt_ids[pid] = nil end
+        end
+        for i = #wp.points - 1, 0, -1 do
+            if pt_ids[wp.points[i].id] then
+                local pt = wp.points[i]
+                wp.points:erase(i)
+                pt:delete()
+            end
+        end
+        return {action = 'delete', route_id = rid, deleted = true}
+    end
+
+    util.fail('INVALID_ARG', 'patrol_route action must be list|create|delete')
+end
+
+-- Fair-play Off-Map Military Expeditions (World Map Missions: recon, raid, pillage, raze,
+-- steal_livestock, demand_tribute, conquer, free_captives, plus recall, status & reports).
+local MISSION_SPECS = {
+    recon = {intent = 'EXPLORE', flags = {}},
+    explore = {intent = 'EXPLORE', flags = {}},
+    raid = {intent = 'RAID', flags = {TAKE_ITEMS = true, TAKE_ARTIFACTS = true}},
+    pillage = {intent = 'PILLAGE', flags = {TAKE_ITEMS = true, TAKE_ARTIFACTS = true}},
+    raze = {intent = 'OBLITERATION', flags = {}},
+    steal_livestock = {intent = 'RAID', flags = {STEAL_LIVESTOCK = true}},
+    demand_tribute = {intent = 'DEMAND_TRIBUTE', flags = {DEMAND_TRIBUTE_ONE_TIME = true}},
+    demand_tribute_ongoing = {intent = 'DEMAND_TRIBUTE', flags = {DEMAND_TRIBUTE_ONGOING = true}},
+    conquer = {intent = 'TAKE_OVER_SITE', flags = {}},
+    free_captives = {intent = 'RAID', flags = {FREE_OWN_CAPTIVES = true, FREE_OTHER_CAPTIVES = true}},
+}
+
+local function site_smm_center(site)
+    return math.floor((site.global_min_x + site.global_max_x) / 2) * 3 + 1,
+           math.floor((site.global_min_y + site.global_max_y) / 2) * 3 + 1
+end
+
+local function site_landmass(site)
+    local wd = df.global.world.world_data
+    return wd.region_map[site.pos.x]:_displace(site.pos.y).landmass_id
+end
+
+local function find_squad_army(sq)
+    for _, sp in ipairs(sq.positions) do
+        if sp.occupant >= 0 then
+            local hf = df.historical_figure.find(sp.occupant)
+            local aid = hf and hf.info and hf.info.whereabouts and hf.info.whereabouts.army_id or -1
+            if aid >= 0 then
+                local army = df.army.find(aid)
+                if army then return army end
+            end
+        end
+    end
+    return nil
+end
+
+function squad_mission(params)
+    local utils = require('utils')
+    local action = (params.action or 'status'):lower()
+    local group_id = df.global.plotinfo.group_id
+    local fort_site = dfhack.world.getCurrentSite()
+    if not fort_site then
+        util.fail('NO_FORT', 'Current fortress site not found')
+    end
+
+    if action == 'status' then
+        local squads_out = {}
+        local ok_ss, ss = pcall(reqscript, 'fix/stuck-squad')
+        local stuck_count = 0
+        if ok_ss and ss and ss.scan_fort_armies then
+            local stuck = ss.scan_fort_armies()
+            stuck_count = stuck and #stuck or 0
+        end
+        for _, sq in ipairs(df.global.world.squads.all) do
+            if sq.entity_id == group_id then
+                local on_map, off_map, total = 0, 0, 0
+                for _, sp in ipairs(sq.positions) do
+                    if sp.occupant >= 0 then
+                        total = total + 1
+                        local hf = df.historical_figure.find(sp.occupant)
+                        local aid = hf and hf.info and hf.info.whereabouts and hf.info.whereabouts.army_id or -1
+                        if aid >= 0 then off_map = off_map + 1 else on_map = on_map + 1 end
+                    end
+                end
+                local ac = (sq.assigned_army_controller_id >= 0) and df.army_controller.find(sq.assigned_army_controller_id) or nil
+                local army = find_squad_army(sq)
+                local m_info = nil
+                if ac then
+                    local ts = (ac.site_id >= 0) and df.world_site.find(ac.site_id) or nil
+                    local g = (ac.goal == df.army_controller_goal_type.SITE_INVASION) and ac.data.goal_site_invasion or nil
+                    m_info = {
+                        controller_id = ac.id,
+                        goal = df.army_controller_goal_type[ac.goal] or tostring(ac.goal),
+                        target_site_id = ac.site_id,
+                        target_site_name = ts and util.readable_name(ts.name, false) or nil,
+                        intent = g and (df.invasion_intent_type[g.invasion_intent] or tostring(g.invasion_intent)) or nil,
+                        stage = g and (df.invasion_stage_type[g.invasion_stage] or tostring(g.invasion_stage)) or nil,
+                        returning_home = g and g.flag.RETURNING_HOME or false,
+                        done = ac.flag.done_for_dwarf_mode,
+                        army_id = army and army.id or nil,
+                        army_pos = army and {x = army.pos.x, y = army.pos.y} or nil,
+                    }
+                end
+                table.insert(squads_out, {
+                    squad_id = sq.id,
+                    name = util.utf8(dfhack.military.getSquadName(sq.id)),
+                    members_total = total,
+                    on_map = on_map,
+                    off_map = off_map,
+                    routine_idx = sq.cur_routine_idx,
+                    orders_count = #sq.orders,
+                    mission = m_info,
+                })
+            end
+        end
+        return {
+            fort_site_id = fort_site.id,
+            fort_landmass = site_landmass(fort_site),
+            stuck_armies_count = stuck_count,
+            squads = util.arr(squads_out),
+            mission_reports_count = #df.global.world.status.mission_reports,
+            spoils_reports_count = #df.global.world.status.spoils_reports,
+        }
+    end
+
+    if action == 'reports' then
+        local limit = util.opt_int(params, 'limit', 15)
+        local m_all = df.global.world.status.mission_reports
+        local missions = {}
+        local m_start = math.max(0, #m_all - limit)
+        for i = #m_all - 1, m_start, -1 do
+            local r = m_all[i]
+            local searched = {}
+            for _, sid in ipairs(r.searched_site) do
+                local ts = df.world_site.find(sid)
+                table.insert(searched, {id = sid, name = ts and util.readable_name(ts.name, false) or tostring(sid)})
+            end
+            local total_events = 0
+            for _, camp in ipairs(r.campaigns) do
+                total_events = total_events + camp.events_count
+            end
+            table.insert(missions, {
+                index = i,
+                title = util.utf8(r.title),
+                year = r.year,
+                year_tick = r.year_tick,
+                campaigns_count = #r.campaigns,
+                events_count = total_events,
+                searched_sites = util.arr(searched),
+            })
+        end
+
+        local s_all = df.global.world.status.spoils_reports
+        local spoils = {}
+        local s_start = math.max(0, #s_all - limit)
+        for i = #s_all - 1, s_start, -1 do
+            local sr = s_all[i]
+            local items = {}
+            for j = 0, #sr.item_types - 1 do
+                table.insert(items, {
+                    item_type = df.item_type[sr.item_types[j]] or tostring(sr.item_types[j]),
+                    item_subtype = sr.item_subtypes[j],
+                    count = (j < #sr.item_counts) and sr.item_counts[j] or 1,
+                })
+            end
+            local creatures = {}
+            for j = 0, #sr.creature_races - 1 do
+                local cr = df.creature_raw.find(sr.creature_races[j])
+                table.insert(creatures, {
+                    race = cr and cr.creature_id or tostring(sr.creature_races[j]),
+                    count = (j < #sr.creature_counts) and sr.creature_counts[j] or 1,
+                })
+            end
+            table.insert(spoils, {
+                index = i,
+                title = util.utf8(sr.title),
+                year = sr.year,
+                year_tick = sr.year_tick,
+                items = util.arr(items),
+                creatures = util.arr(creatures),
+            })
+        end
+        return {
+            mission_reports = util.arr(missions),
+            spoils_reports = util.arr(spoils),
+        }
+    end
+
+    if action == 'send' then
+        local mtype = util.req_str(params, 'mission'):lower()
+        local spec = MISSION_SPECS[mtype]
+        if not spec then
+            local valid = {}
+            for k in pairs(MISSION_SPECS) do table.insert(valid, k) end
+            table.sort(valid)
+            util.fail('INVALID_ARG', ('Unknown mission "%s". Valid: %s'):format(mtype, table.concat(valid, ', ')))
+        end
+
+        local site_id = util.req_int(params, 'site_id')
+        local target_site = df.world_site.find(site_id)
+        if not target_site then
+            util.fail('NOT_FOUND', ('World site #%d not found'):format(site_id))
+        end
+        if target_site.id == fort_site.id then
+            util.fail('INVALID_ARG', 'Cannot send a military mission to your own fortress site')
+        end
+        local fort_lm = site_landmass(fort_site)
+        local target_lm = site_landmass(target_site)
+        if target_lm ~= fort_lm then
+            util.fail('BLOCKED', ('Site #%d (%s) is on landmass #%d, unreachable from fortress landmass #%d'):format(
+                target_site.id, util.readable_name(target_site.name, false), target_lm, fort_lm))
+        end
+
+        local raw_ids = params.squad_ids
+        if type(raw_ids) ~= 'table' or #raw_ids == 0 then
+            raw_ids = {util.req_int(params, 'squad_id')}
+        end
+
+        local squads = {}
+        for _, raw_sid in ipairs(raw_ids) do
+            local sid = math.floor(tonumber(raw_sid))
+            local sq = df.squad.find(sid)
+            if not sq or sq.entity_id ~= group_id then
+                util.fail('NOT_FOUND', ('Fortress squad #%d not found'):format(sid))
+            end
+            if sq.assigned_army_controller_id >= 0 then
+                util.fail('BLOCKED', ('Squad #%d (%s) is already assigned to mission controller #%d'):format(
+                    sq.id, util.utf8(dfhack.military.getSquadName(sq.id)), sq.assigned_army_controller_id))
+            end
+            if #sq.positions == 0 or sq.positions[0].occupant < 0 then
+                util.fail('BLOCKED', ('Squad #%d has no leader in slot 0 (Lesson #65)'):format(sq.id))
+            end
+            local living = 0
+            for _, sp in ipairs(sq.positions) do
+                if sp.occupant >= 0 then
+                    local u = df.unit.find(df.historical_figure.find(sp.occupant) and df.historical_figure.find(sp.occupant).unit_id or -1)
+                    if u and not dfhack.units.isDead(u) then living = living + 1 end
+                end
+            end
+            if living == 0 then
+                util.fail('BLOCKED', ('Squad #%d has no living on-map soldiers'):format(sq.id))
+            end
+            table.insert(squads, sq)
+        end
+
+        local gov = df.historical_entity.find(group_id)
+        if not gov then util.fail('NO_FORT', 'Fortress site government entity not found') end
+
+        local issuer_hf = squads[1].positions[0].occupant
+        local tx, ty = site_smm_center(target_site)
+        local fx, fy = site_smm_center(fort_site)
+
+        local c = df.army_controller:new()
+        c.id = df.global.army_controller_next_id
+        df.global.army_controller_next_id = c.id + 1
+        c.entity_id = group_id
+        c.site_id = target_site.id
+        c.subregion_id = -1
+        c.pos_x = tx
+        c.pos_y = ty
+        c.year = df.global.cur_year
+        c.year_tick = df.global.cur_year_tick
+        c.parent_id = -1
+        c.master_id = c.id
+        c.master_hf = issuer_hf
+        c.commander_hf = -1
+        c.pool_id = -1
+        c.number_pop = -1
+        c.percentage_pop = 0
+        c.origin_task_holder_nemesis_id = -1
+        c.origin_task_id = -1
+        c.origin_plot_holder_nemesis_id = -1
+        c.origin_plot_id = -1
+
+        local g = df.army_controller_goal_site_invasionst:new()
+        g.source_abs_smm_x = fx
+        g.source_abs_smm_y = fy
+        g.invasion_intent = df.invasion_intent_type[spec.intent]
+        g.invasion_stage = df.invasion_stage_type.ORGANIZE
+        for fname, fval in pairs(spec.flags) do
+            g.flag[fname] = fval
+        end
+        if params.steal_livestock then g.flag.STEAL_LIVESTOCK = true end
+        if params.free_captives then
+            g.flag.FREE_OWN_CAPTIVES = true
+            g.flag.FREE_OTHER_CAPTIVES = true
+        end
+        if params.take_artifacts then g.flag.TAKE_ARTIFACTS = true end
+
+        c.data.goal_site_invasion = g
+        c.goal = df.army_controller_goal_type.SITE_INVASION
+
+        for _, sq in ipairs(squads) do
+            utils.insert_sorted(c.assigned_squads, sq.id)
+        end
+        df.global.world.army_controllers.all:insert('#', c)
+        gov.army_controllers:insert('#', c)
+
+        local dispatched = {}
+        for _, sq in ipairs(squads) do
+            for i = #sq.orders - 1, 0, -1 do
+                local old = sq.orders[i]
+                sq.orders:erase(i)
+                old:delete()
+            end
+            sq.assigned_army_controller_id = c.id
+            sq.cur_routine_idx = 2
+            local ro = df.squad_order_raid_sitest:new()
+            ro.site_id = target_site.id
+            ro.origin_army_controller = c.id
+            ro.issuer_hf = sq.positions[0].occupant
+            ro.year = df.global.cur_year
+            ro.year_tick = df.global.cur_year_tick
+            sq.orders:insert('#', ro)
+            table.insert(dispatched, {
+                squad_id = sq.id,
+                name = util.utf8(dfhack.military.getSquadName(sq.id)),
+            })
+        end
+
+        return {
+            action = 'send',
+            controller_id = c.id,
+            mission = mtype,
+            intent = spec.intent,
+            target_site_id = target_site.id,
+            target_site_name = util.readable_name(target_site.name, false),
+            landmass = target_lm,
+            squads = util.arr(dispatched),
+        }
+    end
+
+    if action == 'recall' then
+        local sid = util.req_int(params, 'squad_id')
+        local sq = df.squad.find(sid)
+        if not sq or sq.entity_id ~= group_id then
+            util.fail('NOT_FOUND', ('Fortress squad #%d not found'):format(sid))
+        end
+        if sq.assigned_army_controller_id < 0 then
+            util.fail('BLOCKED', ('Squad #%d is not currently assigned to an off-map mission'):format(sid))
+        end
+        local ac = df.army_controller.find(sq.assigned_army_controller_id)
+        local army = find_squad_army(sq)
+        if army and ac and ac.goal == df.army_controller_goal_type.SITE_INVASION then
+            ac.data.goal_site_invasion.flag.RETURNING_HOME = true
+            return {
+                action = 'recall',
+                mode = 'returning_home',
+                squad_id = sq.id,
+                controller_id = ac.id,
+                army_id = army.id,
+            }
+        end
+        -- Still organizing / on-map: cancel cleanly immediately
+        local cid = sq.assigned_army_controller_id
+        sq.assigned_army_controller_id = -1
+        for i = #sq.orders - 1, 0, -1 do
+            if df.squad_order_raid_sitest:is_instance(sq.orders[i]) then
+                local old = sq.orders[i]
+                sq.orders:erase(i)
+                old:delete()
+            end
+        end
+        if ac then
+            utils.erase_sorted(ac.assigned_squads, sq.id)
+            if #ac.assigned_squads == 0 then
+                ac.flag.done_for_dwarf_mode = true
+                ac.flag.delete_me = true
+            end
+        end
+        return {
+            action = 'recall',
+            mode = 'cancelled_before_departure',
+            squad_id = sq.id,
+            controller_id = cid,
+        }
+    end
+
+    util.fail('INVALID_ARG', 'squad_mission action must be status|reports|send|recall')
 end
 
 -- Fair-play World Map reconnaissance: lists visible world sites sorted by concentric distance

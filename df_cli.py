@@ -250,6 +250,21 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("deconstruct", help="Queue deconstruction of a building ID")
     sp.add_argument("building_id", type=int)
 
+    sp = sub.add_parser("carve-track", help="Carve a native minecart track on stone floors/ramps along (x1,y1)-(x2,y2) at z")
+    sp.add_argument("x1", type=int)
+    sp.add_argument("y1", type=int)
+    sp.add_argument("x2", type=int)
+    sp.add_argument("y2", type=int)
+    sp.add_argument("z", type=int)
+    sp.add_argument("--corner", default="xy", choices=["xy", "yx"])
+    sp.add_argument("--clear", action="store_true")
+    sp.add_argument("--dry-run", action="store_true")
+
+    sp = sub.add_parser("display-assign", help="Assign (or unassign) an item/artifact to a pedestal or display case natively")
+    sp.add_argument("building_id", type=int)
+    sp.add_argument("item_id", type=int)
+    sp.add_argument("--unassign", action="store_true")
+
     # Stockpiles & Zones
     sp = sub.add_parser("stockpile", help="Create a stockpile box using a category or library/*.dfstock preset")
     sp.add_argument("preset")
@@ -339,10 +354,48 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("lever_id", type=int)
     sp.add_argument("--normal-priority", action="store_true")
 
-    sp = sub.add_parser("link-lever", help="Queue a mechanic job to link a lever to a target building")
+    sp = sub.add_parser("link-lever", help="Queue a mechanic job to link a lever or pressure plate to a target building")
     sp.add_argument("lever_id", type=int)
     sp.add_argument("target_id", type=int)
     sp.add_argument("--urgent", action="store_true")
+
+    sp = sub.add_parser("building-config", help="Configure a PressurePlate, TrackStop, SiegeEngine (BoltThrower/Ballista/Catapult), or Hive")
+    sp.add_argument("building_id", type=int)
+    sp.add_argument("--citizens", choices=["true", "false"], default=None)
+    sp.add_argument("--units", choices=["true", "false"], default=None)
+    sp.add_argument("--water", choices=["true", "false"], default=None)
+    sp.add_argument("--magma", choices=["true", "false"], default=None)
+    sp.add_argument("--track", choices=["true", "false"], default=None)
+    sp.add_argument("--resets", choices=["true", "false"], default=None)
+    sp.add_argument("--unit-min", type=int, default=None)
+    sp.add_argument("--unit-max", type=int, default=None)
+    sp.add_argument("--water-min", type=int, default=None)
+    sp.add_argument("--water-max", type=int, default=None)
+    sp.add_argument("--magma-min", type=int, default=None)
+    sp.add_argument("--magma-max", type=int, default=None)
+    sp.add_argument("--friction", type=int, default=None)
+    sp.add_argument("--dump-dir", choices=["none", "north", "south", "east", "west"], default=None)
+    sp.add_argument("--siege-action", choices=["not_in_use", "keep_loaded", "prepare_to_fire", "fire_at_will", "practice_fire"], default=None)
+    sp.add_argument("--facing", choices=["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"], default=None)
+    sp.add_argument("--do-install", choices=["true", "false"], default=None)
+    sp.add_argument("--do-gather", choices=["true", "false"], default=None)
+
+    sp = sub.add_parser("animal-train", help="List trainable animals or assign tame/war/hunting training natively")
+    sp.add_argument("action", choices=["list", "tame", "war", "hunting", "clear"])
+    sp.add_argument("--unit-id", type=int, default=None)
+    sp.add_argument("--trainer-id", type=int, default=None)
+
+    sp = sub.add_parser("minecart-route", help="Manage native minecart hauling routes, stops, stockpile links, and vehicles")
+    sp.add_argument("action", choices=["list", "create", "add_stop", "link_stockpile", "assign_vehicle", "delete"])
+    sp.add_argument("--route-id", type=int, default=None)
+    sp.add_argument("--name", default=None)
+    sp.add_argument("--x", type=int, default=None)
+    sp.add_argument("--y", type=int, default=None)
+    sp.add_argument("--z", type=int, default=None)
+    sp.add_argument("--stop-id", type=int, default=None)
+    sp.add_argument("--stockpile-id", type=int, default=None)
+    sp.add_argument("--mode", choices=["take", "give"], default=None)
+    sp.add_argument("--vehicle-id", type=int, default=None)
 
     sp = sub.add_parser("automation", help="Enable starter DFHack QoL preset or toggle a plugin")
     sp.add_argument("--preset", choices=["starter", "starter_spectate"], default=None)
@@ -373,13 +426,35 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("unit_id", type=int)
     sp.add_argument("--remove", action="store_true")
 
-    sp = sub.add_parser("squad-order", help="Issue move/kill/train/cancel order to a squad")
+    sp = sub.add_parser("squad-order", help="Issue move/kill/patrol/defend_burrow/train/cancel order to a squad")
     sp.add_argument("squad_id", type=int)
-    sp.add_argument("order", choices=["move", "kill", "train", "cancel"])
+    sp.add_argument("order", choices=["move", "kill", "patrol", "defend_burrow", "train", "cancel"])
     sp.add_argument("--x", type=int, default=None)
     sp.add_argument("--y", type=int, default=None)
     sp.add_argument("--z", type=int, default=None)
     sp.add_argument("--target", type=int, action="append", default=None)
+    sp.add_argument("--route-id", type=int, default=None)
+    sp.add_argument("--burrow", default=None)
+
+    sp = sub.add_parser("patrol-route", help="Create, list, or delete native military patrol routes for watchtowers and ramparts")
+    sp.add_argument("action", choices=["list", "create", "delete"])
+    sp.add_argument("--name", default=None)
+    sp.add_argument("--point", action="append", default=None, help="Waypoint 'x,y,z' (repeatable, >= 2 for create)")
+    sp.add_argument("--route-id", type=int, default=None)
+
+    sp = sub.add_parser("squad-mission", help="Fair-play off-map military expeditions (status/reports/send/recall)")
+    sp.add_argument("action", choices=["status", "reports", "send", "recall"])
+    sp.add_argument("--squad-id", type=int, action="append", default=None, help="Squad ID (repeatable for multi-squad missions)")
+    sp.add_argument("--site-id", type=int, default=None, help="Target world site ID from world-sites")
+    sp.add_argument(
+        "--mission",
+        choices=["recon", "raid", "pillage", "raze", "steal_livestock", "demand_tribute", "demand_tribute_ongoing", "conquer", "free_captives"],
+        default=None,
+    )
+    sp.add_argument("--steal-livestock", action="store_true")
+    sp.add_argument("--free-captives", action="store_true")
+    sp.add_argument("--take-artifacts", action="store_true")
+    sp.add_argument("--limit", type=int, default=15)
 
     sp = sub.add_parser("world-sites", help="Fair-play World Map recon: nearby sites sorted by distance & active squad missions")
     sp.add_argument("--race", default=None, help="Filter by LAIR, GOBLIN, ELF, HUMAN, DWARF, or RUIN")
@@ -402,6 +477,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("trade-execute", help="Execute a fair-play trade at the Trade Depot (requires trader physically present & >=25%% merchant profit)")
     sp.add_argument("--buy", type=int, action="append", required=True)
     sp.add_argument("--sell", type=int, action="append", required=True)
+
+    # Governance: Petitions, Diplomacy, Nobles/Mandates & Justice
+    sp = sub.add_parser("petitions", help="List, accept, or reject pending fortress petitions (temples, guildhalls, residency)")
+    sp.add_argument("action", nargs="?", default="list", choices=["list", "accept", "reject"])
+    sp.add_argument("--agreement-id", type=int, default=None)
+
+    sub.add_parser("diplomacy", help="Inspect civilization diplomacy (wars, allies, tribute, diplomats, meetings, caravans)")
+    sub.add_parser("nobles", help="Inspect noble positions, room/furniture requirements, and active mandates/export bans")
+
+    sp = sub.add_parser("justice", help="Inspect fair-play justice cases, law officers, dungeon capacity, interrogations, or convict")
+    sp.add_argument("action", nargs="?", default="status", choices=["status", "convict"])
+    sp.add_argument("--crime-id", type=int, default=None)
+    sp.add_argument("--unit-id", type=int, default=None)
 
     # Raw escape hatches
     sp = sub.add_parser("lua", help="Execute raw Lua inside DFHack")
@@ -675,6 +763,17 @@ def main(argv: list[str] | None = None) -> int:
                 _print_result(client.set_farm(args.building_id, crops, exclude_autofarm=args.exclude_autofarm), True)
             elif args.cmd == "deconstruct":
                 _print_result(client.deconstruct(args.building_id), True)
+            elif args.cmd == "carve-track":
+                _print_result(
+                    client.carve_track(
+                        args.z,
+                        x1=args.x1, y1=args.y1, x2=args.x2, y2=args.y2,
+                        corner=args.corner, clear=args.clear, dry_run=args.dry_run,
+                    ),
+                    True,
+                )
+            elif args.cmd == "display-assign":
+                _print_result(client.display_assign(args.building_id, args.item_id, unassign=args.unassign), True)
             elif args.cmd == "stockpile":
                 _print_result(
                     client.stockpile(
@@ -760,6 +859,55 @@ def main(argv: list[str] | None = None) -> int:
                 _print_result(client.pull_lever(args.lever_id, urgent=not args.normal_priority), True)
             elif args.cmd == "link-lever":
                 _print_result(client.link_lever(args.lever_id, args.target_id, urgent=args.urgent), True)
+            elif args.cmd == "building-config":
+                def _opt_bool(val: str | None) -> bool | None:
+                    return None if val is None else (val == "true")
+                _print_result(
+                    client.building_config(
+                        args.building_id,
+                        citizens=_opt_bool(args.citizens),
+                        units=_opt_bool(args.units),
+                        water=_opt_bool(args.water),
+                        magma=_opt_bool(args.magma),
+                        track=_opt_bool(args.track),
+                        resets=_opt_bool(args.resets),
+                        unit_min=args.unit_min,
+                        unit_max=args.unit_max,
+                        water_min=args.water_min,
+                        water_max=args.water_max,
+                        magma_min=args.magma_min,
+                        magma_max=args.magma_max,
+                        friction=args.friction,
+                        dump_dir=args.dump_dir,
+                        siege_action=args.siege_action,
+                        facing=args.facing,
+                        do_install=_opt_bool(args.do_install),
+                        do_gather=_opt_bool(args.do_gather),
+                    ),
+                    True,
+                )
+            elif args.cmd == "animal-train":
+                _print_result(
+                    client.animal_train(args.action, unit_id=args.unit_id, trainer_id=args.trainer_id),
+                    True,
+                )
+            elif args.cmd == "minecart-route":
+                _print_result(
+                    client.minecart_route(
+                        args.action,
+                        route_id=args.route_id,
+                        name=args.name,
+                        x=args.x,
+                        y=args.y,
+                        z=args.z,
+                        stop_id=args.stop_id,
+                        stockpile_id=args.stockpile_id,
+                        mode=args.mode,
+                        vehicle_id=args.vehicle_id,
+                    ),
+                    True,
+                    action="minecart-route" if args.action == "create" else None,
+                )
             elif args.cmd == "automation":
                 if args.preset:
                     _print_result(client.automation(preset=args.preset), True)
@@ -781,7 +929,48 @@ def main(argv: list[str] | None = None) -> int:
                 _print_result(client.squad_assign(args.squad_id, args.unit_id, action="remove" if args.remove else "add"), True)
             elif args.cmd == "squad-order":
                 pos = {"x": args.x, "y": args.y, "z": args.z} if args.x is not None else None
-                _print_result(client.squad_order(args.squad_id, args.order, pos=pos, target_unit_ids=args.target), True)
+                _print_result(
+                    client.squad_order(
+                        args.squad_id,
+                        args.order,
+                        pos=pos,
+                        target_unit_ids=args.target,
+                        route_id=args.route_id,
+                        burrow_name=args.burrow,
+                    ),
+                    True,
+                )
+            elif args.cmd == "patrol-route":
+                pts = None
+                if args.point:
+                    pts = []
+                    for raw_pt in args.point:
+                        parts = [int(p.strip()) for p in raw_pt.split(",")]
+                        if len(parts) != 3:
+                            parser.error(f"Invalid --point '{raw_pt}': expected x,y,z")
+                        pts.append({"x": parts[0], "y": parts[1], "z": parts[2]})
+                _print_result(
+                    client.patrol_route(args.action, name=args.name, points=pts, route_id=args.route_id),
+                    True,
+                    action="patrol-route" if args.action == "create" else None,
+                )
+            elif args.cmd == "squad-mission":
+                sids = args.squad_id or []
+                _print_result(
+                    client.squad_mission(
+                        args.action,
+                        squad_id=sids[0] if len(sids) == 1 else None,
+                        squad_ids=sids if len(sids) > 1 else None,
+                        site_id=args.site_id,
+                        mission=args.mission,
+                        steal_livestock=args.steal_livestock,
+                        free_captives=args.free_captives,
+                        take_artifacts=args.take_artifacts,
+                        limit=args.limit,
+                    ),
+                    True,
+                    action="squad-mission",
+                )
             elif args.cmd == "world-sites":
                 _print_result(client.world_sites(race=args.race, max_dist=args.max_dist, limit=args.limit), True)
             elif args.cmd == "trade-status":
@@ -801,6 +990,14 @@ def main(argv: list[str] | None = None) -> int:
                 )
             elif args.cmd == "trade-execute":
                 _print_result(client.trade_execute(args.buy, args.sell), True, action="trade-execute")
+            elif args.cmd == "petitions":
+                _print_result(client.petitions(args.action, agreement_id=args.agreement_id), True, action="petitions")
+            elif args.cmd == "diplomacy":
+                _print_result(client.diplomacy(), True, action="diplomacy")
+            elif args.cmd == "nobles":
+                _print_result(client.nobles(), True, action="nobles")
+            elif args.cmd == "justice":
+                _print_result(client.justice(args.action, crime_id=args.crime_id, unit_id=args.unit_id), True, action="justice")
             elif args.cmd == "lua":
                 _print_result(client.lua(args.code), True)
             elif args.cmd == "cmd":

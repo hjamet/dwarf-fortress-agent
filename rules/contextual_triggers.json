@@ -249,5 +249,13 @@
       ]
     },
     "rule": "Pièges à cage et monstres captifs (Henri, 31/12/2026 — Leçons #59/#62) : lorsqu'un piège à cage capture une créature, la cage pleine est éjectée au sol sur la tuile et le piège se recharge automatiquement avec une cage vide disponible même si l'ancienne cage reste dessus ; (1) toujours prévoir une réserve Animaux (stockpile animals avec empty_cages=false, empty_traps=false) impérativement isolée derrière une porte verrouillable (à verrouiller dès toute alerte d'invasion afin qu'un embusqué ne puisse jamais ouvrir les cages hostiles ni libérer un Géant) et maintenir un stock de cages vides supérieur ou égal au nombre de pièges à cage ; (2) hors siège actif, lever forbid sur les cages d'envahisseurs afin que les nains les évacuent ; (3) les hostiles et bêtes sauvages en cage ne meurent jamais de faim (seuls les herbivores apprivoisés s'affament en ~100 000 ticks) : décider en autonomie de les garder en trophée ou arme secrète, récupérer leur équipement métallique/soie ou les jeter en zone Pit dans une fosse d'exécution pour entraîner les arbalétriers."
+  },
+  {
+    "id": "squad_leader_slot0_and_ammo_guard",
+    "category": "militaire",
+    "when": {
+      "action": "squad-create"
+    },
+    "rule": "Garantie chef d'escouade slot 0 & munitions (Leçon #65) : DFHack addToSquad() rejette slot 0, laissant positions[0].occupant=-1 (ce qui paralyse update_ammo() en C++). Vérifier que positions[0].occupant ~= -1, désactiver CUTWOOD/MINE/HUNT sur les recrues, et utiliser un stock de carreaux sans coffres (--bins 0)."
   }
 ]

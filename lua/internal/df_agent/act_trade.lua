@@ -33,7 +33,6 @@ local TRADE_CRAFT_TYPES = {
     [df.item_type.RING] = true,
     [df.item_type.SCEPTER] = true,
     [df.item_type.TOY] = true,
-    [df.item_type.INSTRUMENT] = true,
     [df.item_type.GEM] = true,
     [df.item_type.SMALLGEM] = true,
     [df.item_type.TOTEM] = true,
@@ -225,8 +224,25 @@ function trade_bring(params)
     end
     local banned = (ok_common and common.get_banned_items) and common.get_banned_items() or {}
     local function is_export_banned(it)
-        local b = banned[it:getType()]
-        return b ~= nil and (b[-1] == true or b[it:getSubtype()] == true)
+        local itype = it:getType()
+        local isub = it:getSubtype()
+        local b = banned[itype]
+        if b ~= nil and (b[-1] == true or b[isub] == true) then
+            return true
+        end
+        -- Direct DF v53 mandate scan (mode == 0 is Export ban; catches GEM/SMALLGEM & weapon/tool subtypes, Lesson #65)
+        for _, m in ipairs(df.global.world.mandates.all) do
+            if m.mode == 0 then
+                if m.item_type == itype and (m.item_subtype == -1 or m.item_subtype == isub) then
+                    return true
+                end
+                if (m.item_type == df.item_type.GEM or m.item_type == df.item_type.SMALLGEM) and
+                   (itype == df.item_type.GEM or itype == df.item_type.SMALLGEM) then
+                    return true
+                end
+            end
+        end
+        return false
     end
     local function is_animal_derived(it)
         local mi = dfhack.matinfo.decode(it)

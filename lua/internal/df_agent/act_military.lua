@@ -176,13 +176,24 @@ function squad_create(params)
     end
     squad.alias = util.df_str(name)
     squad.name.nickname = ''
-    local added = dfhack.military.addToSquad(leader.id, squad.id, 0)
-    if not added then
-        added = dfhack.military.addToSquad(leader.id, squad.id, 1)
+    -- DFHack v53 addToSquad() explicitly rejects squad_pos == 0 (Lua API.txt) and leaves
+    -- positions[0].occupant == -1, which makes DF's C++ update_ammo() skip the squad (Lesson #65).
+    -- Seat the appointed leader directly in slot 0 and sync uniform/equipment flags.
+    if #squad.positions == 0 then
+        util.fail('BLOCKED', ('Created squad #%d with 0 positions'):format(squad.id))
     end
-    if not added then
-        util.fail('BLOCKED', ('Created squad #%d but could not add leader #%d to slot 0 or 1'):format(squad.id, leader.id))
+    if leader.military.squad_id ~= -1 and leader.military.squad_id ~= squad.id then
+        dfhack.military.removeFromSquad(leader.id)
     end
+    squad.positions[0].occupant = leader.hist_figure_id
+    leader.military.squad_id = squad.id
+    leader.military.squad_position = 0
+    leader.uniform.pickup_flags.update = true
+    local eq = df.global.plotinfo.equipment
+    eq.update.weapon = true
+    eq.update.quiver = true
+    eq.update.ammo = true
+    squad.ammo.update.ammo = true
 
     return {
         squad_id = squad.id,

@@ -269,5 +269,18 @@
       ]
     },
     "rule": "Audit anti-brèche plafond & routine active (Leçon #66) : (1) vérifier les trous OpenSpace à z+1 au-dessus de toute salle creusée à un niveau sous la surface (un arbre abattu perce le plafond z+1 et laisse les envahisseurs tomber dans les couloirs) et les boucher en ConstructedFloor ; (2) sur tout ordre move/kill, l'escouade doit être en routine active 12 mois (cur_routine_idx=2, jamais 1) avec un chef vivant en position 0."
+  },
+  {
+    "id": "squad_equipment_rooftop_and_pickup_audit",
+    "category": "militaire",
+    "when": {
+      "action_in": [
+        "squad_assign",
+        "squad_order",
+        "threats",
+        "fort"
+      ]
+    },
+    "rule": "Audit d'equipement d'escouade (Lecon #67) : verifier que chaque soldat porte physiquement arme et bouclier dans u.inventory (pas seulement assigned_items). Si une ancienne arme assignee est coincee sur un toit/tuile inaccessible, la marquer forbid et purger son ID des vecteurs C++ (uniform[df.uniform_category.weapon=6].assigned, assigned_items, u.uniform.uniforms[1..2], uniform_pickup, items_assigned) afin que le soldat aille physiquement saisir une arme neuve a l'armurerie (df.uniform_category: body=0, shield=5, weapon=6)."
   }
 ]

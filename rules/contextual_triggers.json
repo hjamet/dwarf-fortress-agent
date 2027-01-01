@@ -292,6 +292,6 @@
         "fort"
       ]
     },
-    "rule": "Spécialisation native des métiers DF v53 (Henri, 01/01/2027 — Leçon #68) : dès 20 citoyens adultes, exécuter df_cli.py work-detail specialize (et le relancer après construction de nouveaux ateliers ou pertes de maîtres) pour confier chaque métier sensible à la qualité (forge armes/armures/orfèvrerie, gravure, menuiserie, maçonnerie, artisanat pierre/bois/os, joaillerie, mécanique, cuisine, brasserie, textile, cuir, arcs, pêche, culture, dressage) à de petites guildes françaises dédiées en mode OnlySelectedDoesThis (2 spécialistes par atelier, hors militaires et citoyens murés/inaccessibles), en gardant Haulers/Orderlies/Stonecutters en EverybodyDoesThis."
+    "rule": "Spécialisation native des métiers DF v53 + Marteau Rouge (Henri, 01/01/2027 — Leçon #68) : dès 20 citoyens adultes, exécuter df_cli.py work-detail specialize (et le relancer à chaque vague de migrants, construction de nouveaux ateliers ou perte de maîtres) pour confier chaque métier sensible à la qualité à de petites guildes françaises dédiées en mode OnlySelectedDoesThis (2 spécialistes par atelier, hors militaires et citoyens murés/inaccessibles), en activant automatiquement le Marteau Rouge (only_do_assigned_jobs=true) sur les spécialistes civils purs dès que >= 50  des adultes restent libres pour Haulers/Orderlies/Stonecutters afin que les tâches prioritaires démarrent instantanément sans distraction de transport."
   }
 ]

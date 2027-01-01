@@ -4,7 +4,7 @@ Continuously improve gameplay, fortress organization, storytelling, and the DFHa
 
 ## Protocol
 
-1. **Fail-Fast Root-Cause Diagnosis:** Never swallow errors or silently work around broken commands or gameplay blunders (missing workshops during moods, unvalidated orders at pop 20, lingering English names, DF v53 struct changes). Inspect live DF memory directly (`python df_cli.py lua "..."`, `fort`, `lore`) and local DFHack sources.
+1. **Fail-Fast Root-Cause Diagnosis & DF Wiki Reflex:** Never swallow errors or silently work around broken commands or gameplay blunders (missing workshops during moods, labor dilution, unvalidated orders at pop 20, lingering English names, DF v53 struct changes). Inspect live DF memory (`python df_cli.py lua "..."`, `fort`, `lore`), local DFHack sources, AND proactively consult the official Dwarf Fortress Wiki (`dwarffortresswiki.org`) and classic strategic best practices — deciding autonomously what fits v53.18+.
 2. **Dual Capitalization — Structured Lesson + Conditional Rule:**
    - Record technical/gameplay lessons in `state/lessons.json`:
      ```powershell

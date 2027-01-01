@@ -219,17 +219,38 @@ local function sync_labors_from_work_details()
 
     -- Synchronize every living adult's u.status.labors strictly from work_details
     -- (DF v53 only refreshes unit labors on UI clicks / migrations unless synced here).
+    -- Respects Red Hammer (u.flags4.only_do_assigned_jobs): selected-only specialists skip
+    -- hauling/uncovered chores so priority jobs start instantly while free adults haul/build.
+    local all_valid_labors = {}
+    local max_lid = -1
+    for _, u in pairs(living_adults) do
+        max_lid = #u.status.labors - 1
+        break
+    end
+    for lid = 0, max_lid do
+        local lname = df.unit_labor[lid]
+        if lname and lname ~= 'NONE' and not lname:find('^UNUSED_') then
+            all_valid_labors[lid] = true
+        end
+    end
     local equip_dirty = false
     for uid, u in pairs(living_adults) do
         local in_squad = (u.military.squad_id >= 0)
+        local red_hammer = not not u.flags4.only_do_assigned_jobs
         local unit_equip_changed = false
-        for lid in pairs(covered) do
-            local want = false
-            if everybody[lid] then
-                want = not u.flags4.only_do_assigned_jobs
-            end
-            if selected[lid] and selected[lid][uid] then
-                want = true
+        for lid in pairs(all_valid_labors) do
+            local want
+            if covered[lid] then
+                want = false
+                if everybody[lid] and not red_hammer then
+                    want = true
+                end
+                if selected[lid] and selected[lid][uid] then
+                    want = true
+                end
+            else
+                -- Labors outside any Work Detail (construction, levers, cleaning, healthcare, etc.)
+                want = not red_hammer
             end
             if in_squad and MILITARY_EXCLUDED_LABORS[lid] then
                 want = false
@@ -613,15 +634,32 @@ local function specialize_work_details(params)
         end
     end
 
-    local sync_res = sync_labors_from_work_details()
     local unique_specialists = 0
     for _ in pairs(assigned_guild_count) do unique_specialists = unique_specialists + 1 end
+    local free_haulers = #adults - unique_specialists
+
+    -- DF v53 Red Hammer (only_do_assigned_jobs): lock pure civilian specialists out of hauling/chores
+    -- ONLY when >= 50% of walkable adults remain free as dedicated haulers/builders/orderlies
+    -- (zero arbitrary constants; nobles and military always stay Green Hammer).
+    local enable_red_hammer = (free_haulers >= unique_specialists)
+    local red_hammer_count = 0
+    for _, u in ipairs(adults) do
+        local is_pure_specialist = (assigned_guild_count[u.id] ~= nil)
+            and (not noble_busy[u.id])
+            and (u.military.squad_id < 0)
+        local want_red = enable_red_hammer and is_pure_specialist
+        u.flags4.only_do_assigned_jobs = want_red
+        if want_red then red_hammer_count = red_hammer_count + 1 end
+    end
+
+    local sync_res = sync_labors_from_work_details()
     return {
         adults = #adults,
         excluded_unreachable_adults = excluded_unreachable,
         guilds_configured = #report,
         unique_specialists = unique_specialists,
-        free_haulers_and_builders = #adults - unique_specialists,
+        red_hammer_specialists = red_hammer_count,
+        free_haulers_and_builders = free_haulers,
         purged_invalid_assignments = sync_res.purged_invalid,
         guilds = util.arr(report),
     }

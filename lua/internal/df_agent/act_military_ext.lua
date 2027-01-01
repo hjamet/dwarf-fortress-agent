@@ -318,6 +318,38 @@ local function release_assigned_item_global(item_id, item_type_override)
     end
 end
 
+local function bind_assigned_item_global(item_id, item_type_override)
+    local eq = df.global.plotinfo.equipment
+    local it = df.item.find(item_id)
+    if not it or it.flags.garbage_collect then return end
+    local itype = it:getType() or item_type_override
+    local tname = df.item_type[itype]
+    if not tname then return end
+    -- Detach item_id from any other fortress squad position holding it first
+    local gid = df.global.plotinfo.group_id
+    for _, sq in ipairs(df.global.world.squads.all) do
+        if sq.entity_id == gid then
+            for _, pos in ipairs(sq.positions) do
+                utils.erase_sorted(pos.equipment.assigned_items, item_id)
+                for _, skey in ipairs(UNIFORM_SLOT_ORDER) do
+                    local meta = UNIFORM_SLOT_META[skey]
+                    for _, sp in ipairs(pos.equipment.uniform[meta.cat]) do
+                        utils.erase_sorted(sp.assigned, item_id)
+                    end
+                end
+            end
+        end
+    end
+    local unasgn_vec = eq.items_unassigned[tname]
+    local asgn_vec = eq.items_assigned[tname]
+    if unasgn_vec then
+        utils.erase_sorted(unasgn_vec, item_id)
+    end
+    if asgn_vec then
+        utils.insert_sorted(asgn_vec, item_id)
+    end
+end
+
 local function mark_equipment_updates(sq, categories)
     local eq_upd = df.global.plotinfo.equipment.update
     local sq_upd = sq and sq.ammo and sq.ammo.update or nil
@@ -822,6 +854,12 @@ local function apply_slot_specs_to_position(pos, slot_key, parsed_specs)
         ns.indiv_choice.any = p.ic_any
         ns.indiv_choice.melee = p.ic_melee
         ns.indiv_choice.ranged = p.ic_ranged
+        if p.item >= 0 then
+            -- Bind specific item directly in C++ squad/equipment vectors (Lesson #75)
+            bind_assigned_item_global(p.item, meta.item_type)
+            utils.insert_sorted(ns.assigned, p.item)
+            utils.insert_sorted(pos.equipment.assigned_items, p.item)
+        end
         vec:insert('#', ns)
     end
 end

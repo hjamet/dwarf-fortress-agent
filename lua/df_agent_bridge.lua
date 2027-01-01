@@ -22,6 +22,9 @@ local function load_modules()
         act_zones = reqscript('internal/df_agent/act_zones'),
         act_mgmt = reqscript('internal/df_agent/act_mgmt'),
         act_military = reqscript('internal/df_agent/act_military'),
+        act_military_ext = reqscript('internal/df_agent/act_military_ext'),
+        act_econ_ext = reqscript('internal/df_agent/act_econ_ext'),
+        act_society_ext = reqscript('internal/df_agent/act_society_ext'),
         act_trade = reqscript('internal/df_agent/act_trade'),
         act_gov = reqscript('internal/df_agent/act_gov'),
     }
@@ -172,6 +175,44 @@ local handlers = {
     diplomacy = {fn = mods.act_gov.diplomacy, require_fort = true},
     nobles = {fn = mods.act_gov.nobles, require_fort = true},
     justice = {fn = mods.act_gov.justice, require_fort = true},
+
+    -- Extended Military, Barracks, Uniforms, Schedules, Ammo, Siege & Defense (act_military_ext)
+    barracks_assign = {fn = mods.act_military_ext.barracks_assign, require_fort = true},
+    squad_uniform = {fn = mods.act_military_ext.squad_uniform, require_fort = true},
+    squad_ammo = {fn = mods.act_military_ext.squad_ammo, require_fort = true},
+    squad_schedule = {fn = mods.act_military_ext.squad_schedule, require_fort = true},
+    squad_set_leader = {fn = mods.act_military_ext.squad_set_leader, require_fort = true},
+    squad_disband = {fn = mods.act_military_ext.squad_disband, require_fort = true},
+    archery_target_config = {fn = mods.act_military_ext.archery_target_config, require_fort = true},
+    siege_link = {fn = mods.act_military_ext.siege_link, require_fort = true},
+    burrow_manage = {fn = mods.act_military_ext.burrow_manage, require_fort = true},
+    door_lock = {fn = mods.act_military_ext.door_lock, require_fort = true},
+    war_animal_assign = {fn = mods.act_military_ext.war_animal_assign, require_fort = true},
+    military_overview = {fn = mods.act_military_ext.military_overview, require_fort = true},
+
+    -- Extended Economy, Standing Orders, Workshops, Stockpiles, Kitchen, Stone, Items, Livestock & Power (act_econ_ext)
+    standing_orders = {fn = mods.act_econ_ext.standing_orders, require_fort = true},
+    workshop_config = {fn = mods.act_econ_ext.workshop_config, require_fort = true},
+    workshop_jobs = {fn = mods.act_econ_ext.workshop_jobs, require_fort = true},
+    stockpile_link = {fn = mods.act_econ_ext.stockpile_link, require_fort = true},
+    stockpile_filter = {fn = mods.act_econ_ext.stockpile_filter, require_fort = true},
+    kitchen_config = {fn = mods.act_econ_ext.kitchen_config, require_fort = true},
+    stone_config = {fn = mods.act_econ_ext.stone_config, require_fort = true},
+    item_action = {fn = mods.act_econ_ext.item_action, require_fort = true},
+    animal_action = {fn = mods.act_econ_ext.animal_action, require_fort = true},
+    power_status = {fn = mods.act_econ_ext.power_status, require_fort = true},
+    machine_control = {fn = mods.act_econ_ext.machine_control, require_fort = true},
+    order_config = {fn = mods.act_econ_ext.order_config, require_fort = true},
+    bookkeeper_config = {fn = mods.act_econ_ext.bookkeeper_config, require_fort = true},
+    cage_assign = {fn = mods.act_econ_ext.cage_assign, require_fort = true},
+
+    -- Extended Society, Locations, Occupations, Pits/Ponds, Zones, Healthcare & Justice/Diplomacy (act_society_ext)
+    location_config = {fn = mods.act_society_ext.location_config, require_fort = true},
+    assign_pit = {fn = mods.act_society_ext.assign_pit, require_fort = true},
+    zone_config = {fn = mods.act_society_ext.zone_config, require_fort = true},
+    hospital_status = {fn = mods.act_society_ext.hospital_status, require_fort = true},
+    justice_ext = {fn = mods.act_society_ext.justice_ext, require_fort = true},
+    diplomacy_ext = {fn = mods.act_society_ext.diplomacy_ext, require_fort = true},
 
     -- Escape Hatches & Live Reload
     lua = {

@@ -30,7 +30,7 @@
     "when": {
       "chronicle_due": true
     },
-    "rule": "Chronique mensuelle due (Storytelling Antigravity -> Gemini, directives Henri 30/12/2026–01/01/2027) : consulter la galerie des personnages phares de la sous-note puis df_cli.py lore (et unit-detail <id> sur 1 à 3 figures clés) pour (1) maintenir un casting resserré récurrent — suivre les quelques protagonistes qui sortent vraiment du lot d'un mois sur l'autre sans présenter chaque migrant ni toute la forteresse ; (2) tisser traits, amours, goûts, croyances ou souvenirs uniquement en justification RP (zéro liste-catalogue) ; (3) glisser ponctuellement un Spotlight Documentaire factuel concret sur le fonctionnement ou l'évolution d'une chaîne de production ou mécanique précise (teintures/vêtements, cuisine/festins, boucherie/poissonnerie, énergie hydraulique/éolienne, wagonnets, forges, justice, diplomatie…) pour alimenter les zooms documentaires de Gemini sans rien inventer ; (4) règle stricte anti-spoiler — rédiger en français (noms nains/français) puis df_cli.py chronicle-mark en silence nominal, sans jamais spoiler la partie dans les messages ordinaires."
+    "rule": "Chronique mensuelle due (Storytelling Antigravity -> Gemini, directives Henri 30/12/2026–01/01/2027) : consulter la galerie des personnages phares de la sous-note puis df_cli.py lore (et unit-detail <id> sur 1 à 3 figures clés) pour (1) maintenir un casting resserré récurrent — suivre les quelques protagonistes qui sortent vraiment du lot d'un mois sur l'autre sans présenter chaque migrant ni toute la forteresse ; (2) tisser traits, amours, goûts, croyances ou souvenirs uniquement en justification RP (zéro liste-catalogue) ; (3) intégrer dans CHAQUE chronique un court Spotlight Documentaire factuel concret — aussi bien sur une chaîne de production ou mécanique précise (teintures/vêtements, cuisine/festins, boucherie/poissonnerie, hydraulique/brume, wagonnets, forges, justice, diplomatie) que sur une famille spécifique, un personnage particulier, un lieu ou un artefact — afin de nourrir les zooms documentaires de Gemini sans rien inventer ; (4) règle stricte anti-spoiler — rédiger en français (noms nains/français) puis df_cli.py chronicle-mark en silence nominal, sans jamais spoiler la partie dans les messages ordinaires."
   },
   {
     "id": "storytelling_monumental_ambition",
@@ -304,7 +304,7 @@
       "drinks_per_citizen_ge": 6,
       "invaders_eq": 0
     },
-    "rule": "Règle permanente de nouveauté scénaristique et mécanique (Henri, 01/01/2027 — Anti-répétition) : éviter de répéter les mêmes constructions (ex. empiler des statues identiques) et privilégier en priorité l'exploration de mécaniques natives de Dwarf Fortress encore jamais mises en œuvre dans la forteresse — expéditions d'escouades hors carte (squad-mission recon/raid/steal_livestock/pillage), tours de guet et rondes (patrol-route + squad-order patrol), énergie mécanique et hydraulique (water_wheel_ns/ew, windmill, gear_assembly, axle_*, screw_pump_* et générateurs de brume rafraîchissante), wagonnets (carve-track, track_*, rollers_*, track_stop, minecart-route), plaques de pression automatisées (building-config + link-lever), balistes/catapultes/lance-carreaux v53 (bolt_thrower) et pieux rétractables (upright_spike), industrie du magma (magma_forge/smelter/kiln/glass_furnace), dressage d'animaux de guerre/chasse (animal-train), apiculture (hive/hydromel), vitraux, vêtements/teintures, cuisine/festins et porcelaine."
+    "rule": "Règle permanente de nouveauté scénaristique et mécanique (Henri, 01/01/2027 — Anti-répétition) : éviter de répéter les mêmes constructions (ex. empiler des statues identiques) et privilégier en priorité l'exploration de mécaniques natives de Dwarf Fortress encore jamais mises en œuvre dans la forteresse — expéditions d'escouades hors carte (squad-mission), tours de guet et rondes (patrol-route + squad-order patrol), casernes/uniformes/horaires/munitions (barracks-assign, squad-uniform, squad-schedule, squad-ammo), énergie mécanique et hydraulique (water_wheel_ns/ew, windmill, gear_assembly, axle_*, screw_pump_*, power-status et générateurs de brume), wagonnets (carve-track, track_*, rollers_*, track_stop, minecart-route), plaques de pression automatisées (building-config + link-lever), lance-carreaux v53 (bolt_thrower) et pieux rétractables (upright_spike), fosses d'exécution (assign-pit) et récupération d'équipement ennemi (item-action strip_cage), industrie du magma, dressage de guerre/chasse (animal-train + war-animal), apiculture (hive/hydromel), vitraux, vêtements/teintures, cuisine/festins, porcelaine et chaînes d'ateliers liées (workshop-config, stockpile-link, order-config)."
   },
   {
     "id": "display_furniture_and_deconstruct_forbid_guard",
@@ -326,10 +326,13 @@
         "petitions",
         "nobles",
         "diplomacy",
+        "diplomacy-ext",
         "justice",
+        "justice-ext",
+        "location-config",
         "fort"
       ]
     },
-    "rule": "Gouvernance complète DF v53 (Henri, 01/01/2027) : inspecter régulièrement df_cli.py petitions list (accepter/rejeter sciemment temples, halls de guilde et résidents comme les tueurs de monstres au lieu de les laisser expirer), df_cli.py nobles (honorer les mandats Make avant échéance et respecter les interdictions Export pour éviter les violations de mandat, équiper les suites du Maire/Baron), df_cli.py diplomacy (suivre guerres/alliances/tributs et liaisons) et df_cli.py justice status (nommer SHERIFF/CAPTAIN_OF_THE_GUARD + chaînes/cages de donjon et juger les crimes découverts 100 % fair-play)."
+    "rule": "Gouvernance complète DF v53 (Henri, 01/01/2027) : inspecter régulièrement petitions list (accepter/rejeter sciemment temples, halls de guilde et résidents/citoyens via diplomacy-ext accept_citizenship), location-config (dédier temples aux divinités/religions demandées, nommer prêtres, taverniers, érudits, scribes et médecins), nobles + justice-ext noble_demands (honorer les mandats Make et exigences de suites avant échéance, respecter les embargos Export), diplomacy + diplomacy-ext (guerres, accords commerciaux, quotas elfiques, rang de baronnie), hospital-status et justice + justice-ext (nommer SHERIFF/CAPTAIN_OF_THE_GUARD + Garde de Forteresse + cachot chaîné et juger 100 % fair-play)."
   }
 ]

@@ -678,6 +678,103 @@ class DFAgentClient:
             p["unit_id"] = unit_id
         return self.call("justice", p)
 
+    # --- Full DF v53.18 Extended Completeness (Military, Economy, Society & Governance) ---
+    def barracks_assign(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("barracks_assign", params or {"action": "list"})
+
+    def squad_uniform(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("squad_uniform", params or {"action": "get"})
+
+    def squad_ammo(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("squad_ammo", params or {"action": "get"})
+
+    def squad_schedule(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("squad_schedule", params or {"action": "get"})
+
+    def squad_set_leader(self, squad_id: int, unit_id: int, *, keep_old_leader: bool = True) -> dict[str, Any]:
+        return self.call("squad_set_leader", {"squad_id": squad_id, "unit_id": unit_id, "keep_old_leader": keep_old_leader})
+
+    def squad_disband(self, squad_id: int, *, vacate_captain: bool = True) -> dict[str, Any]:
+        return self.call("squad_disband", {"squad_id": squad_id, "vacate_captain": vacate_captain})
+
+    def archery_target_config(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("archery_target_config", params or {"action": "list"})
+
+    def siege_link(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("siege_link", params or {"action": "list"})
+
+    def burrow_manage(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("burrow_manage", params or {"action": "list"})
+
+    def door_lock(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("door_lock", params or {"action": "list"})
+
+    def war_animal_assign(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("war_animal_assign", params or {"action": "list"})
+
+    def military_overview(self) -> dict[str, Any]:
+        return self.call("military_overview", {})
+
+    def standing_orders(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("standing_orders", params or {"action": "get"})
+
+    def workshop_config(self, params: dict[str, Any]) -> dict[str, Any]:
+        return self.call("workshop_config", params)
+
+    def workshop_jobs(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("workshop_jobs", params or {"action": "list"})
+
+    def stockpile_link(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("stockpile_link", params or {"action": "list"})
+
+    def stockpile_filter(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("stockpile_filter", params or {"action": "list_presets"})
+
+    def kitchen_config(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("kitchen_config", params or {"action": "list"})
+
+    def stone_config(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("stone_config", params or {"action": "list"})
+
+    def item_action(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("item_action", params or {"action": "search"})
+
+    def animal_action(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("animal_action", params or {"action": "list"})
+
+    def power_status(self) -> dict[str, Any]:
+        return self.call("power_status", {})
+
+    def machine_control(self, params: dict[str, Any]) -> dict[str, Any]:
+        return self.call("machine_control", params)
+
+    def order_config(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("order_config", params or {"action": "list"})
+
+    def bookkeeper_config(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("bookkeeper_config", params or {"action": "get"})
+
+    def cage_assign(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("cage_assign", params or {"action": "list"})
+
+    def location_config(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("location_config", params or {"action": "list"})
+
+    def assign_pit(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("assign_pit", params or {"action": "list"})
+
+    def zone_config(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("zone_config", params or {"action": "list"})
+
+    def hospital_status(self) -> dict[str, Any]:
+        return self.call("hospital_status", {})
+
+    def justice_ext(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("justice_ext", params or {"action": "noble_demands"})
+
+    def diplomacy_ext(self, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call("diplomacy_ext", params or {"action": "status"})
+
     # --- Raw escape hatches ---
     def lua(self, code: str) -> dict[str, Any]:
         return self.call("lua", {"code": code})

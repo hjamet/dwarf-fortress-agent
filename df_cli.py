@@ -491,6 +491,64 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--crime-id", type=int, default=None)
     sp.add_argument("--unit-id", type=int, default=None)
 
+    # Full DF v53.18 Extended Completeness (Military, Economy, Society & Governance)
+    # Every extended command supports optional action + ergonomic flags + --params JSON for full Lua schema access.
+    _EXT_COMMANDS = [
+        ("barracks-assign", "barracks_assign", "list", "Link/unlink Barracks or ArcheryRange zones to squads (train/sleep/indiv_eq/squad_eq)"),
+        ("squad-uniform", "squad_uniform", "get", "Inspect/configure squad uniforms, presets, templates, supplies, and equipment refresh"),
+        ("squad-ammo", "squad_ammo", "get", "Inspect/configure squad or hunter ammunition (combat/training bolts & material)"),
+        ("squad-schedule", "squad_schedule", "get", "Inspect/configure squad monthly schedules, routines, sleep/uniform modes"),
+        ("archery-config", "archery_target_config", "list", "Inspect/set ArcheryRange shooting direction (north/south/east/west)"),
+        ("siege-link", "siege_link", "list", "Inspect/batch-configure siege engines & link ammo stockpiles/workshops"),
+        ("burrow-manage", "burrow_manage", "list", "List burrows with tile counts, assign/unassign citizens, toggle flags, or delete"),
+        ("door-lock", "door_lock", "list", "List or natively lock/unlock doors and hatches (single ID, IDs, or 3D box)"),
+        ("war-animal", "war_animal_assign", "list", "List or assign/unassign war & hunting animals to citizens/soldiers"),
+        ("standing-orders", "standing_orders", "get", "Inspect/set all 37 vanilla Standing Orders, chores, reserved containers & traffic costs"),
+        ("workshop-config", "workshop_config", "get", "Inspect/configure workshop/furnace skill limits, workers, orders cap & stockpile links"),
+        ("workshop-jobs", "workshop_jobs", "list", "List/suspend/unsuspend/do_now/repeat/promote/demote/cancel live building jobs"),
+        ("stockpile-link", "stockpile_link", "list", "List/link/unlink stockpile & workshop reciprocal routes and take-from-links-only"),
+        ("stockpile-filter", "stockpile_filter", "list_presets", "Inspect/edit stockpile filters, categories, qualities, or import/export presets"),
+        ("kitchen-config", "kitchen_config", "list", "Inspect/toggle kitchen cook/brew permissions or apply ban-cooking presets"),
+        ("stone-config", "stone_config", "list", "Inspect/toggle economic stone (flux/ore/coal/gypsum/obsidian) masonry restrictions"),
+        ("item-action", "item_action", "search", "Fair-play item search, forbid/dump/melt by ID or box, and strip_cage for caged hostiles"),
+        ("animal-action", "animal_action", "list", "List livestock or toggle native butcher (slaughter), geld, and adoptable flags"),
+        ("machine-control", "machine_control", None, "Native ScrewPump manual-pump and Rollers speed/direction controls"),
+        ("order-config", "order_config", "list", "Inspect/edit manager orders and attach item/order dependency conditions"),
+        ("bookkeeper-config", "bookkeeper_config", "get", "Inspect/set Bookkeeper stock-counting precision level"),
+        ("cage-assign", "cage_assign", "list", "Assign/unassign animals or prisoners to non-dungeon built Cages and Restraints/Chains"),
+        ("location-config", "location_config", "list", "Configure Tavern/Temple/Library/Hospital/Guildhall (deity/profession/admission/targets/occupations/priests)"),
+        ("assign-pit", "assign_pit", "list", "Configure Pit/Pond zones and assign caged enemies/animals to drop into pits"),
+        ("zone-config", "zone_config", "list", "Configure zone active toggle, unassign owner, Tomb/PlantGathering/Archery/Barracks flags"),
+        ("justice-ext", "justice_ext", "noble_demands", "Noble room/furniture demands, Fortress Guard squad binding, punishments & interrogation status"),
+        ("diplomacy-ext", "diplomacy_ext", "status", "Trade agreements, elf tree quotas, barony/mountainhome elevation & Citizenship petition acceptance"),
+    ]
+    for cli_name, _, default_act, help_txt in _EXT_COMMANDS:
+        sp = sub.add_parser(cli_name, help=help_txt)
+        if default_act is not None:
+            sp.add_argument("action", nargs="?", default=default_act, help=f"Sub-action (default: {default_act})")
+        sp.add_argument("--params", default=None, help="JSON object of parameters passed directly to the DFHack bridge")
+        sp.add_argument("--id", type=int, default=None, dest="target_id", help="Primary ID (building_id/squad_id/location_id/zone_id/order_id/unit_id)")
+        sp.add_argument("--squad-id", type=int, default=None)
+        sp.add_argument("--zone-id", type=int, default=None)
+        sp.add_argument("--building-id", type=int, default=None)
+        sp.add_argument("--unit-id", type=int, default=None)
+        sp.add_argument("--location-id", type=int, default=None)
+        sp.add_argument("--order-id", type=int, default=None)
+        sp.add_argument("--name", default=None)
+
+    sub.add_parser("military-overview", help="Complete fair-play military & defense tactical dashboard")
+    sub.add_parser("power-status", help="Inspect all mechanical power networks (produced vs needed power, waterwheels, windmills, pumps)")
+    sub.add_parser("hospital-status", help="Fair-play hospital supply inventory vs targets, doctors & patient treatment queue")
+
+    sp = sub.add_parser("squad-set-leader", help="Promote or replace a squad's slot-0 captain natively")
+    sp.add_argument("squad_id", type=int)
+    sp.add_argument("unit_id", type=int)
+    sp.add_argument("--remove-old", action="store_true")
+
+    sp = sub.add_parser("squad-disband", help="Cleanly disband an on-map squad and scrub barracks/equipment references")
+    sp.add_argument("squad_id", type=int)
+    sp.add_argument("--keep-captain", action="store_true")
+
     # Raw escape hatches
     sp = sub.add_parser("lua", help="Execute raw Lua inside DFHack")
     sp.add_argument("code")
@@ -998,6 +1056,59 @@ def main(argv: list[str] | None = None) -> int:
                 _print_result(client.nobles(), True, action="nobles")
             elif args.cmd == "justice":
                 _print_result(client.justice(args.action, crime_id=args.crime_id, unit_id=args.unit_id), True, action="justice")
+            elif args.cmd == "military-overview":
+                _print_result(client.military_overview(), True)
+            elif args.cmd == "power-status":
+                _print_result(client.power_status(), True)
+            elif args.cmd == "hospital-status":
+                _print_result(client.hospital_status(), True)
+            elif args.cmd == "squad-set-leader":
+                _print_result(client.squad_set_leader(args.squad_id, args.unit_id, keep_old_leader=not args.remove_old), True)
+            elif args.cmd == "squad-disband":
+                _print_result(client.squad_disband(args.squad_id, vacate_captain=not args.keep_captain), True)
+            elif args.cmd in {
+                "barracks-assign", "squad-uniform", "squad-ammo", "squad-schedule",
+                "archery-config", "siege-link", "burrow-manage", "door-lock", "war-animal",
+                "standing-orders", "workshop-config", "workshop-jobs", "stockpile-link",
+                "stockpile-filter", "kitchen-config", "stone-config", "item-action",
+                "animal-action", "machine-control", "order-config", "bookkeeper-config",
+                "cage-assign", "location-config", "assign-pit", "zone-config",
+                "justice-ext", "diplomacy-ext",
+            }:
+                _BRIDGE_MAP = {
+                    "archery-config": "archery_target_config",
+                    "war-animal": "war_animal_assign",
+                }
+                bridge_action = _BRIDGE_MAP.get(args.cmd, args.cmd.replace("-", "_"))
+                payload: dict[str, Any] = {}
+                if getattr(args, "params", None):
+                    parsed = json.loads(args.params)
+                    if not isinstance(parsed, dict):
+                        parser.error("--params must decode to a JSON object")
+                    payload.update(parsed)
+                if hasattr(args, "action") and args.action is not None and "action" not in payload:
+                    payload["action"] = args.action
+                for flag_name in ("squad_id", "zone_id", "building_id", "unit_id", "location_id", "order_id", "name"):
+                    val = getattr(args, flag_name, None)
+                    if val is not None and flag_name not in payload:
+                        payload[flag_name] = val
+                if getattr(args, "target_id", None) is not None:
+                    # Map generic --id to the primary ID field of the target bridge action
+                    _PRIMARY_ID = {
+                        "location_config": "location_id",
+                        "order_config": "order_id",
+                        "assign_pit": "zone_id",
+                        "zone_config": "zone_id",
+                        "barracks_assign": "zone_id",
+                        "squad_uniform": "squad_id",
+                        "squad_ammo": "squad_id",
+                        "squad_schedule": "squad_id",
+                        "animal_action": "unit_id",
+                    }
+                    id_key = _PRIMARY_ID.get(bridge_action, "building_id")
+                    if id_key not in payload:
+                        payload[id_key] = args.target_id
+                _print_result(client.call(bridge_action, payload), True, action=args.cmd)
             elif args.cmd == "lua":
                 _print_result(client.lua(args.code), True)
             elif args.cmd == "cmd":

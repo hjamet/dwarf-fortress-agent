@@ -195,6 +195,21 @@ function zone(params)
         before_ids[z.id] = true
     end
 
+    -- Guard against DF v53 site.next_building_id lagging behind #site.buildings (Lesson #74),
+    -- which otherwise causes quickfort location creation to collide with an existing location_id.
+    if params.location then
+        local site = dfhack.world.getCurrentSite()
+        if site then
+            local max_id = -1
+            for _, ab in ipairs(site.buildings) do
+                if ab.id > max_id then max_id = ab.id end
+            end
+            if site.next_building_id <= max_id then
+                site.next_building_id = max_id + 1
+            end
+        end
+    end
+
     local w = x2 - x1 + 1
     local h = y2 - y1 + 1
     local grid = make_rect_grid(w, h, token)

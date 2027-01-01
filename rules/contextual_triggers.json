@@ -208,7 +208,7 @@
         "automation"
       ]
     },
-    "rule": "Ne PAS activer labormanager en DF v53 (Leçon #49) : face à un job DiagnosePatient inatteignable (ex. citoyen muré), labormanager enferme des dizaines d'adultes dans auto:Skill:Diagnostician en mode OnlySelectedDoesThis et paralyse lissage, gravure et constructions. Utiliser les Work Details natifs DF v53 (EverybodyDoesThis + Miners/Woodcutters/Fisherdwarves dédiés)."
+    "rule": "Ne PAS activer labormanager en DF v53 (Leçon #49) : face à un job DiagnosePatient inatteignable (ex. citoyen muré), labormanager enferme des dizaines d'adultes dans auto:Skill:Diagnostician en mode OnlySelectedDoesThis et paralyse lissage, gravure et constructions. Utiliser exclusivement les Work Details natifs DF v53 via df_cli.py work-detail specialize (Leçon #68)."
   },
   {
     "id": "food_farms_low_check",
@@ -282,5 +282,16 @@
       ]
     },
     "rule": "Audit d'equipement d'escouade (Lecon #67) : verifier que chaque soldat porte physiquement arme et bouclier dans u.inventory (pas seulement assigned_items). Si une ancienne arme assignee est coincee sur un toit/tuile inaccessible, la marquer forbid et purger son ID des vecteurs C++ (uniform[df.uniform_category.weapon=6].assigned, assigned_items, u.uniform.uniforms[1..2], uniform_pickup, items_assigned) afin que le soldat aille physiquement saisir une arme neuve a l'armurerie (df.uniform_category: body=0, shield=5, weapon=6)."
+  },
+  {
+    "id": "specialist_work_details_v53",
+    "category": "organisation",
+    "when": {
+      "action_in": [
+        "work_detail",
+        "fort"
+      ]
+    },
+    "rule": "Spécialisation native des métiers DF v53 (Henri, 01/01/2027 — Leçon #68) : dès 20 citoyens adultes, exécuter df_cli.py work-detail specialize (et le relancer après construction de nouveaux ateliers ou pertes de maîtres) pour confier chaque métier sensible à la qualité (forge armes/armures/orfèvrerie, gravure, menuiserie, maçonnerie, artisanat pierre/bois/os, joaillerie, mécanique, cuisine, brasserie, textile, cuir, arcs, pêche, culture, dressage) à de petites guildes françaises dédiées en mode OnlySelectedDoesThis (2 spécialistes par atelier, hors militaires et citoyens murés/inaccessibles), en gardant Haulers/Orderlies/Stonecutters en EverybodyDoesThis."
   }
 ]

@@ -165,36 +165,585 @@ function order_add(params)
     }
 end
 
+local WORK_DETAIL_MODES = {
+    everybody = df.work_detail_mode.EverybodyDoesThis,
+    nobody = df.work_detail_mode.NobodyDoesThis,
+    selected = df.work_detail_mode.OnlySelectedDoesThis,
+}
+
+local MILITARY_EXCLUDED_LABORS = {
+    [df.unit_labor.MINE] = true,
+    [df.unit_labor.CUTWOOD] = true,
+    [df.unit_labor.HUNT] = true,
+}
+
+local function sync_labors_from_work_details()
+    local utils = require('utils')
+    local wds = df.global.plotinfo.labor_info.work_details
+    local citizens = dfhack.units.getCitizens(false, true)
+    local living_adults = {}
+    for _, u in ipairs(citizens) do
+        if not dfhack.units.isDead(u) and dfhack.units.isAdult(u) then
+            living_adults[u.id] = u
+        end
+    end
+
+    -- Purge dead, non-citizen, or non-adult IDs from all work details and collect coverage
+    local covered = {}
+    local everybody = {}
+    local selected = {}
+    local purged = 0
+    for _, wd in ipairs(wds) do
+        for i = #wd.assigned_units - 1, 0, -1 do
+            local uid = wd.assigned_units[i]
+            if not living_adults[uid] then
+                wd.assigned_units:erase(i)
+                purged = purged + 1
+            end
+        end
+        local m = wd.flags.mode
+        for lid, allowed in ipairs(wd.allowed_labors) do
+            if allowed and df.unit_labor[lid] then
+                covered[lid] = true
+                if m == df.work_detail_mode.EverybodyDoesThis then
+                    everybody[lid] = true
+                elseif m == df.work_detail_mode.OnlySelectedDoesThis then
+                    selected[lid] = selected[lid] or {}
+                    for _, uid in ipairs(wd.assigned_units) do
+                        selected[lid][uid] = true
+                    end
+                end
+            end
+        end
+    end
+
+    -- Synchronize every living adult's u.status.labors strictly from work_details
+    -- (DF v53 only refreshes unit labors on UI clicks / migrations unless synced here).
+    local equip_dirty = false
+    for uid, u in pairs(living_adults) do
+        local in_squad = (u.military.squad_id >= 0)
+        local unit_equip_changed = false
+        for lid in pairs(covered) do
+            local want = false
+            if everybody[lid] then
+                want = not u.flags4.only_do_assigned_jobs
+            end
+            if selected[lid] and selected[lid][uid] then
+                want = true
+            end
+            if in_squad and MILITARY_EXCLUDED_LABORS[lid] then
+                want = false
+            end
+            if u.status.labors[lid] ~= want then
+                u.status.labors[lid] = want
+                if MILITARY_EXCLUDED_LABORS[lid] then
+                    unit_equip_changed = true
+                end
+            end
+        end
+        dfhack.units.setAutomaticProfessions(u)
+        if unit_equip_changed then
+            equip_dirty = true
+            if u.uniform and u.uniform.pickup_flags then
+                u.uniform.pickup_flags.update = true
+            end
+        end
+    end
+    if equip_dirty and df.global.plotinfo.equipment and df.global.plotinfo.equipment.update then
+        df.global.plotinfo.equipment.update.weapon = true
+    end
+    return {synced_adults = #citizens, purged_invalid = purged}
+end
+
+local function find_work_detail(wds, name)
+    local target = name:lower()
+    for i, cand in ipairs(wds) do
+        if util.utf8(cand.name):lower() == target then
+            return cand, i
+        end
+    end
+    return nil, nil
+end
+
+local function resolve_labor_id(lname)
+    local lid = df.unit_labor[lname:upper()]
+    if lid == nil then
+        util.fail('INVALID_ARG', ('Unknown unit_labor "%s"'):format(tostring(lname)))
+    end
+    return lid
+end
+
+local function count_built_workshops()
+    local ws, furn = {}, {}
+    for _, b in ipairs(df.global.world.buildings.other.WORKSHOP_ANY) do
+        if b:getBuildStage() == b:getMaxBuildStage() then
+            local st = df.workshop_type[b:getSubtype()] or tostring(b:getSubtype())
+            ws[st] = (ws[st] or 0) + 1
+        end
+    end
+    for _, b in ipairs(df.global.world.buildings.other.FURNACE_ANY) do
+        if b:getBuildStage() == b:getMaxBuildStage() then
+            local st = df.furnace_type[b:getSubtype()] or tostring(b:getSubtype())
+            furn[st] = (furn[st] or 0) + 1
+        end
+    end
+    local farms = 0
+    for _, b in ipairs(df.global.world.buildings.other.FARM_PLOT) do
+        if b:getBuildStage() == b:getMaxBuildStage() then
+            farms = farms + 1
+        end
+    end
+    local picks = 0
+    for _, it in ipairs(df.global.world.items.other.WEAPON) do
+        local f = it.flags
+        if not (f.dump or f.forbid or f.trader or f.garbage_collect)
+           and it.subtype and it.subtype.id == 'ITEM_WEAPON_PICK' then
+            picks = picks + 1
+        end
+    end
+    return ws, furn, farms, picks
+end
+
+local BUSY_NOBLE_ROLES = {
+    MAYOR = true,
+    CHIEF_MEDICAL_DWARF = true,
+    MANAGER = true,
+    BOOKKEEPER = true,
+    BROKER = true,
+}
+
+local function specialize_work_details(params)
+    local utils = require('utils')
+    local min_adults = util.opt_int(params, 'min_adults', 20)
+    local citizens = dfhack.units.getCitizens(false, true)
+    -- Identify the main walkable fortress component (mode of living adult walkable groups)
+    -- so walled-off/quarantined citizens (e.g. sealed werebeasts) never occupy specialist slots.
+    local group_counts = {}
+    local main_group, main_count = -1, 0
+    for _, u in ipairs(citizens) do
+        if not dfhack.units.isDead(u) and dfhack.units.isAdult(u) then
+            local pos = xyz2pos(dfhack.units.getPosition(u))
+            local wg = dfhack.maps.isValidTilePos(pos) and dfhack.maps.getWalkableGroup(pos) or 0
+            if wg and wg > 0 then
+                group_counts[wg] = (group_counts[wg] or 0) + 1
+                if group_counts[wg] > main_count then
+                    main_count = group_counts[wg]
+                    main_group = wg
+                end
+            end
+        end
+    end
+
+    local adults = {}
+    local excluded_unreachable = 0
+    local noble_busy = {}
+    for _, u in ipairs(citizens) do
+        if not dfhack.units.isDead(u) and dfhack.units.isAdult(u) then
+            local pos = xyz2pos(dfhack.units.getPosition(u))
+            local wg = dfhack.maps.isValidTilePos(pos) and dfhack.maps.getWalkableGroup(pos) or 0
+            if main_group > 0 and wg ~= main_group then
+                excluded_unreachable = excluded_unreachable + 1
+            else
+                table.insert(adults, u)
+                local nps = dfhack.units.getNoblePositions(u) or {}
+                for _, np in ipairs(nps) do
+                    if np.position and BUSY_NOBLE_ROLES[np.position.code] then
+                        noble_busy[u.id] = np.position.code
+                        break
+                    end
+                end
+            end
+        end
+    end
+    if #adults < min_adults then
+        util.fail('BLOCKED', ('Fortress has only %d adult citizens (< min_adults=%d); keep EverybodyDoesThis until population grows.'):format(#adults, min_adults))
+    end
+
+    local ws, furn, farms, picks = count_built_workshops()
+    local wds = df.global.plotinfo.labor_info.work_details
+
+    -- All specialist guild capacities derive directly from physical infrastructure
+    -- (2 rotating specialists per built workstation = 1 active + 1 eating/sleeping/socializing,
+    -- miners capped to actual fortress picks, engravers scaled to adult population).
+    local n_forge = ws.MetalsmithsForge or 0
+    local n_smelt_wood = (furn.Smelter or 0) + (furn.WoodFurnace or 0)
+    local n_carp = ws.Carpenters or 0
+    local n_mason = ws.Masons or 0
+    local n_craft = ws.Craftsdwarfs or 0
+    local n_jewel = ws.Jewelers or 0
+    local n_mech = ws.Mechanics or 0
+    local n_kitchen = ws.Kitchen or 0
+    local n_still = ws.Still or 0
+    local n_textile = math.max(ws.Loom or 0, ws.Clothiers or 0)
+    local n_leather = ws.Leatherworks or 0
+    local n_bowyer = ws.Bowyers or 0
+    local n_fishery = ws.Fishery or 0
+
+    local guilds = {
+        -- Custom French Specialist Guilds ranked FIRST so legendary artisans (e.g. Brewer/Carpenter)
+        -- claim their primary craft before outdoor utility details (Woodcutters/Fisherdwarves).
+        {
+            name = "Forgerons d'Armes", icon = 5,
+            labors = {'FORGE_WEAPON'}, skills = {'FORGE_WEAPON'},
+            slots = (n_forge > 0) and (2 * n_forge) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Armuriers', icon = 5,
+            labors = {'FORGE_ARMOR'}, skills = {'FORGE_ARMOR'},
+            slots = (n_forge > 0) and (2 * n_forge) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Orfèvres de Forge', icon = 5,
+            labors = {'FORGE_FURNITURE', 'METAL_CRAFT'}, skills = {'METALCRAFT', 'FORGE_FURNITURE'},
+            slots = (n_forge > 0) and (2 * n_forge) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Charpentiers', icon = 1,
+            labors = {'CARPENTER'}, skills = {'CARPENTRY'},
+            slots = (n_carp > 0) and (2 * n_carp) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Maçons et Sculpteurs', icon = 5,
+            labors = {'MASON', 'STONE_CARVER'}, skills = {'MASONRY', 'STONE_CARVING'},
+            slots = (n_mason > 0) and (2 * n_mason) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Artisans de Pierre', icon = 5,
+            labors = {'STONE_CRAFT'}, skills = {'STONECRAFT'},
+            slots = (n_craft > 0) and (2 * n_craft) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Artisans Bois et Os', icon = 1,
+            labors = {'WOOD_CRAFT', 'BONE_CARVE'}, skills = {'WOODCRAFT', 'BONECARVE'},
+            slots = (n_craft > 0) and (2 * n_craft) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Tailleurs de Gemmes', icon = 6,
+            labors = {'CUT_GEM'}, skills = {'CUTGEM'},
+            slots = (n_jewel > 0) and (2 * n_jewel) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Sertisseurs', icon = 6,
+            labors = {'ENCRUST_GEM'}, skills = {'ENCRUSTGEM'},
+            slots = (n_jewel > 0) and (2 * n_jewel) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Mécaniciens', icon = 18,
+            labors = {'MECHANIC'}, skills = {'MECHANICS'},
+            slots = (n_mech > 0) and (2 * n_mech) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Cuisiniers', icon = 3,
+            labors = {'COOK'}, skills = {'COOK'},
+            slots = (n_kitchen > 0) and (2 * n_kitchen) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Brasseurs', icon = 3,
+            labors = {'BREWER'}, skills = {'BREWING'},
+            slots = (n_still > 0) and (2 * n_still) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Tisserands et Couturiers', icon = 7,
+            labors = {'WEAVER', 'CLOTHESMAKER'}, skills = {'WEAVING', 'CLOTHESMAKING'},
+            slots = (n_textile > 0) and (2 * n_textile) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Maroquiniers et Tanneurs', icon = 7,
+            labors = {'LEATHER', 'TANNER'}, skills = {'LEATHERWORK', 'TANNER'},
+            slots = (n_leather > 0) and (2 * n_leather) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = "Facteurs d'Arcs", icon = 1,
+            labors = {'BOWYER'}, skills = {'BOWYER'},
+            slots = (n_bowyer > 0) and (2 * n_bowyer) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Fondeurs et Charbonniers', icon = 0,
+            labors = {'SMELT', 'BURN_WOOD'}, skills = {'SMELT', 'WOOD_BURNING'},
+            slots = (n_smelt_wood > 0) and (2 * n_smelt_wood) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Préparateurs de Poissons', icon = 4,
+            labors = {'CLEAN_FISH'}, skills = {'PROCESSFISH'},
+            slots = (n_fishery > 0) and (2 * n_fishery) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Dresseurs', icon = 7,
+            labors = {'ANIMALTRAIN'}, skills = {'ANIMALTRAIN'},
+            slots = 2,
+            exclude_military = true, avoid_nobles = true,
+        },
+        -- Built-in DF v53 Work Details (matched by built-in name, mode set to OnlySelectedDoesThis)
+        {
+            name = 'Engravers', builtin = true, icon = 6,
+            labors = {'ENGRAVER'}, skills = {'ENGRAVE_STONE'},
+            slots = math.max(2, math.floor(#adults / 40)),
+            exclude_military = true, avoid_nobles = false,
+        },
+        {
+            name = 'Miners', builtin = true, icon = 0,
+            labors = {'MINE'}, skills = {'MINING'},
+            slots = math.max(2, picks),
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Woodcutters', builtin = true, icon = 1,
+            labors = {'CUTWOOD'}, skills = {'WOODCUTTING'},
+            slots = math.max(2, n_carp + (furn.WoodFurnace or 0)),
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Fisherdwarves', builtin = true, icon = 4,
+            labors = {'FISH'}, skills = {'FISH'},
+            slots = (n_fishery > 0) and (2 * n_fishery) or 0,
+            exclude_military = true, avoid_nobles = true,
+        },
+        {
+            name = 'Planters', builtin = true, icon = 3,
+            labors = {'PLANT'}, skills = {'PLANT'},
+            slots = (farms > 0) and math.max(2, math.ceil(farms * 0.75)) or 0,
+            exclude_military = true, avoid_nobles = false,
+        },
+    }
+
+    local assigned_guild_count = {}
+    local report = {}
+
+    for _, g in ipairs(guilds) do
+        if g.slots > 0 then
+            local wd = find_work_detail(wds, g.name)
+            local created = false
+            if not wd then
+                if g.builtin then
+                    util.fail('NOT_FOUND', ('Built-in work detail "%s" not found'):format(g.name))
+                end
+                wd = df.work_detail:new()
+                wd.name = util.df_str(g.name)
+                wd.icon = g.icon or 0
+                wd.flags.no_modify = false
+                wd.flags.cannot_be_everybody = false
+                wds:insert('#', wd)
+                created = true
+            end
+            wd.flags.mode = df.work_detail_mode.OnlySelectedDoesThis
+            if not wd.flags.no_modify then
+                for i = 0, #wd.allowed_labors - 1 do
+                    wd.allowed_labors[i] = false
+                end
+                for _, lname in ipairs(g.labors) do
+                    wd.allowed_labors[resolve_labor_id(lname)] = true
+                end
+            end
+
+            -- Rank eligible living adult citizens lexicographically (no arbitrary weights):
+            -- (1) non-military first; (2) if avoid_nobles, non-busy-noble first;
+            -- (3) avoid piling untrained peasants across guilds while still letting true masters (lv>=10) shine;
+            -- (4) highest skill level in this guild; (5) fewest guilds already assigned.
+            local cands = {}
+            for _, u in ipairs(adults) do
+                local in_sq = (u.military.squad_id >= 0)
+                if not (g.exclude_military and in_sq) then
+                    local best_lv = 0
+                    for _, skn in ipairs(g.skills) do
+                        local sk = df.job_skill[skn]
+                        if sk then
+                            local lv = dfhack.units.getNominalSkill(u, sk, false)
+                            if lv > best_lv then best_lv = lv end
+                        end
+                    end
+                    local load = assigned_guild_count[u.id] or 0
+                    local busy_n = (g.avoid_nobles and noble_busy[u.id]) and 1 or 0
+                    -- Strong priority to unassigned citizens unless candidate already has real mastery (lv >= 10)
+                    local free_slot_ok = (load == 0 or best_lv >= 10) and 1 or 0
+                    table.insert(cands, {
+                        u = u,
+                        lv = best_lv,
+                        key = {1 - busy_n, free_slot_ok, best_lv, -load, -u.id},
+                    })
+                end
+            end
+            table.sort(cands, function(a, b)
+                for i = 1, #a.key do
+                    if a.key[i] ~= b.key[i] then
+                        return a.key[i] > b.key[i]
+                    end
+                end
+                return false
+            end)
+
+            wd.assigned_units:resize(0)
+            local picked = {}
+            for i = 1, math.min(g.slots, #cands) do
+                local c = cands[i]
+                utils.insert_sorted(wd.assigned_units, c.u.id)
+                assigned_guild_count[c.u.id] = (assigned_guild_count[c.u.id] or 0) + 1
+                table.insert(picked, {
+                    id = c.u.id,
+                    name = util.visible_unit_name(c.u),
+                    skill = c.lv,
+                })
+            end
+
+            table.insert(report, {
+                name = util.utf8(wd.name),
+                builtin = not not g.builtin,
+                created = created,
+                mode = 'OnlySelectedDoesThis',
+                labors = util.arr(g.labors),
+                slots = g.slots,
+                assigned = util.arr(picked),
+            })
+        end
+    end
+
+    local sync_res = sync_labors_from_work_details()
+    local unique_specialists = 0
+    for _ in pairs(assigned_guild_count) do unique_specialists = unique_specialists + 1 end
+    return {
+        adults = #adults,
+        excluded_unreachable_adults = excluded_unreachable,
+        guilds_configured = #report,
+        unique_specialists = unique_specialists,
+        free_haulers_and_builders = #adults - unique_specialists,
+        purged_invalid_assignments = sync_res.purged_invalid,
+        guilds = util.arr(report),
+    }
+end
+
 function work_detail(params)
     local utils = require('utils')
     local wds = df.global.plotinfo.labor_info.work_details
     local action = (params.action or 'list'):lower()
+
     if action == 'list' then
         local out = {}
         for i, wd in ipairs(wds) do
             local assigned = {}
+            local invalid = 0
             for _, uid in ipairs(wd.assigned_units) do
                 local u = df.unit.find(uid)
-                table.insert(assigned, {id = uid, name = u and util.visible_unit_name(u) or tostring(uid)})
+                local alive = (u ~= nil) and (not dfhack.units.isDead(u))
+                local adult = alive and dfhack.units.isAdult(u)
+                local cit = alive and dfhack.units.isCitizen(u)
+                if not (alive and adult and cit) then invalid = invalid + 1 end
+                table.insert(assigned, {
+                    id = uid,
+                    name = u and util.visible_unit_name(u) or tostring(uid),
+                    alive = alive,
+                    adult = adult,
+                    squad = (u and u.military.squad_id >= 0) or false,
+                })
+            end
+            local labs = {}
+            for lid, on in ipairs(wd.allowed_labors) do
+                if on and df.unit_labor[lid] then
+                    table.insert(labs, df.unit_labor[lid])
+                end
             end
             table.insert(out, {
                 index = i,
                 name = util.utf8(wd.name),
+                icon = wd.icon,
                 mode = wd.flags.mode,
+                mode_name = (df.work_detail_mode and df.work_detail_mode[wd.flags.mode]) or tostring(wd.flags.mode),
+                no_modify = wd.flags.no_modify,
+                labors = util.arr(labs),
+                assigned_count = #assigned,
+                invalid_assigned_count = invalid,
                 assigned = util.arr(assigned),
             })
         end
         return {work_details = util.arr(out)}
     end
 
-    local target_name = util.req_str(params, 'name'):lower()
-    local wd = nil
-    for _, cand in ipairs(wds) do
-        if util.utf8(cand.name):lower() == target_name then
-            wd = cand
-            break
-        end
+    if action == 'specialize' then
+        return specialize_work_details(params)
     end
+
+    if action == 'configure' then
+        local raw_name = util.req_str(params, 'name')
+        local wd = find_work_detail(wds, raw_name)
+        local created = false
+        if not wd then
+            wd = df.work_detail:new()
+            wd.name = util.df_str(raw_name)
+            wd.icon = util.opt_int(params, 'icon', 0)
+            wd.flags.no_modify = false
+            wd.flags.cannot_be_everybody = false
+            wd.flags.mode = df.work_detail_mode.OnlySelectedDoesThis
+            wds:insert('#', wd)
+            created = true
+        end
+        if params.mode ~= nil then
+            local m = WORK_DETAIL_MODES[tostring(params.mode):lower()]
+            if m == nil then
+                util.fail('INVALID_ARG', 'mode must be everybody|nobody|selected')
+            end
+            if m == df.work_detail_mode.EverybodyDoesThis and wd.flags.cannot_be_everybody then
+                util.fail('INVALID_ARG', ('Work detail "%s" cannot be set to EverybodyDoesThis'):format(raw_name))
+            end
+            wd.flags.mode = m
+        end
+        if params.icon ~= nil and not wd.flags.no_modify then
+            wd.icon = util.req_int(params, 'icon')
+        end
+        if params.labors ~= nil then
+            if wd.flags.no_modify then
+                util.fail('INVALID_ARG', ('Built-in work detail "%s" labors cannot be modified'):format(raw_name))
+            end
+            if type(params.labors) ~= 'table' or #params.labors == 0 then
+                util.fail('INVALID_ARG', 'labors must be a non-empty array of df.unit_labor names')
+            end
+            for i = 0, #wd.allowed_labors - 1 do
+                wd.allowed_labors[i] = false
+            end
+            for _, lname in ipairs(params.labors) do
+                wd.allowed_labors[resolve_labor_id(lname)] = true
+            end
+        end
+        if params.unit_ids ~= nil then
+            if type(params.unit_ids) ~= 'table' then
+                util.fail('INVALID_ARG', 'unit_ids must be an array of integer unit IDs')
+            end
+            wd.assigned_units:resize(0)
+            for _, uid_raw in ipairs(params.unit_ids) do
+                local u = util.resolve_unit(math.floor(tonumber(uid_raw)))
+                if dfhack.units.isDead(u) or not dfhack.units.isAdult(u) or not dfhack.units.isCitizen(u) then
+                    util.fail('INVALID_ARG', ('Unit #%d is not a living adult citizen'):format(u.id))
+                end
+                utils.insert_sorted(wd.assigned_units, u.id)
+            end
+        end
+        local sync_res = sync_labors_from_work_details()
+        return {
+            action = 'configure',
+            created = created,
+            work_detail = util.utf8(wd.name),
+            mode = (df.work_detail_mode and df.work_detail_mode[wd.flags.mode]) or tostring(wd.flags.mode),
+            assigned_count = #wd.assigned_units,
+            purged_invalid = sync_res.purged_invalid,
+        }
+    end
+
+    local target_name = util.req_str(params, 'name')
+    local wd = find_work_detail(wds, target_name)
     if not wd then
         local names = {}
         for _, cand in ipairs(wds) do table.insert(names, util.utf8(cand.name)) end
@@ -204,36 +753,24 @@ function work_detail(params)
     local uid = util.req_int(params, 'unit_id')
     local u = util.resolve_unit(uid)
     if action == 'assign' then
-        utils.insert_sorted(wd.assigned_units, u.id)
-        for labor_id, allowed in ipairs(wd.allowed_labors) do
-            if allowed then
-                u.status.labors[labor_id] = true
+        if dfhack.units.isDead(u) or not dfhack.units.isAdult(u) or not dfhack.units.isCitizen(u) then
+            util.fail('INVALID_ARG', ('Unit #%d (%s) is not a living adult citizen'):format(u.id, util.visible_unit_name(u)))
+        end
+        if u.military.squad_id >= 0 then
+            for lid in pairs(MILITARY_EXCLUDED_LABORS) do
+                if wd.allowed_labors[lid] then
+                    util.fail('INVALID_ARG', ('Cannot assign active squad soldier #%d to %s (uniform conflict, Lesson #65)'):format(u.id, util.utf8(wd.name)))
+                end
             end
         end
-        dfhack.units.setAutomaticProfessions(u)
-        if u.uniform and u.uniform.pickup_flags then
-            u.uniform.pickup_flags.update = true
-        end
-        if df.global.plotinfo.equipment and df.global.plotinfo.equipment.update then
-            df.global.plotinfo.equipment.update.weapon = true
-        end
+        utils.insert_sorted(wd.assigned_units, u.id)
     elseif action == 'unassign' then
         utils.erase_sorted(wd.assigned_units, u.id)
-        for labor_id, allowed in ipairs(wd.allowed_labors) do
-            if allowed then
-                u.status.labors[labor_id] = false
-            end
-        end
-        dfhack.units.setAutomaticProfessions(u)
-        if u.uniform and u.uniform.pickup_flags then
-            u.uniform.pickup_flags.update = true
-        end
-        if df.global.plotinfo.equipment and df.global.plotinfo.equipment.update then
-            df.global.plotinfo.equipment.update.weapon = true
-        end
     else
-        util.fail('INVALID_ARG', 'work_detail action must be list|assign|unassign')
+        util.fail('INVALID_ARG', 'work_detail action must be list|assign|unassign|configure|specialize')
     end
+
+    sync_labors_from_work_details()
 
     return {
         action = action,

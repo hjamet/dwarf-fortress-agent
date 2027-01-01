@@ -315,10 +315,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("order-cancel", help="Cancel a manager work order ID")
     sp.add_argument("order_id", type=int)
 
-    sp = sub.add_parser("work-detail", help="List or assign/unassign dwarves in native DF v53 Work Details")
-    sp.add_argument("action", choices=["list", "assign", "unassign"])
-    sp.add_argument("--name", default=None, help="Work detail name (e.g. Miners, Woodcutters)")
+    sp = sub.add_parser("work-detail", help="List, configure, specialize, or assign/unassign native DF v53 Work Details")
+    sp.add_argument("action", choices=["list", "assign", "unassign", "configure", "specialize"])
+    sp.add_argument("--name", default=None, help="Work detail name (e.g. Miners, Forgerons d'Armes)")
     sp.add_argument("--unit-id", type=int, default=None)
+    sp.add_argument("--mode", choices=["everybody", "nobody", "selected"], default=None)
+    sp.add_argument("--labor", action="append", default=None, help="df.unit_labor name (repeatable for configure)")
+    sp.add_argument("--icon", type=int, default=None)
+    sp.add_argument("--min-adults", type=int, default=None)
 
     sp = sub.add_parser("workshop-job", help="Queue a direct task at a specific workshop ID")
     sp.add_argument("workshop_id", type=int)
@@ -729,7 +733,19 @@ def main(argv: list[str] | None = None) -> int:
             elif args.cmd == "order-cancel":
                 _print_result(client.order_cancel(args.order_id), True)
             elif args.cmd == "work-detail":
-                _print_result(client.work_detail(args.action, name=args.name, unit_id=args.unit_id), True)
+                _print_result(
+                    client.work_detail(
+                        args.action,
+                        name=args.name,
+                        unit_id=args.unit_id,
+                        mode=args.mode,
+                        labors=args.labor,
+                        icon=args.icon,
+                        min_adults=args.min_adults,
+                    ),
+                    True,
+                    action="work_detail",
+                )
             elif args.cmd == "workshop-job":
                 _print_result(
                     client.workshop_job(args.workshop_id, args.job, count=args.count, repeat=args.repeat, do_now=args.do_now),

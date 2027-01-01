@@ -370,12 +370,33 @@ class DFAgentClient:
     def order_cancel(self, order_id: int) -> dict[str, Any]:
         return self.call("order_cancel", {"order_id": order_id})
 
-    def work_detail(self, action: str = "list", name: str | None = None, unit_id: int | None = None) -> dict[str, Any]:
+    def work_detail(
+        self,
+        action: str = "list",
+        *,
+        name: str | None = None,
+        unit_id: int | None = None,
+        mode: str | None = None,
+        labors: list[str] | None = None,
+        icon: int | None = None,
+        unit_ids: list[int] | None = None,
+        min_adults: int | None = None,
+    ) -> dict[str, Any]:
         p: dict[str, Any] = {"action": action}
         if name is not None:
             p["name"] = name
         if unit_id is not None:
             p["unit_id"] = unit_id
+        if mode is not None:
+            p["mode"] = mode
+        if labors is not None:
+            p["labors"] = labors
+        if icon is not None:
+            p["icon"] = icon
+        if unit_ids is not None:
+            p["unit_ids"] = unit_ids
+        if min_adults is not None:
+            p["min_adults"] = min_adults
         return self.call("work_detail", p)
 
     def workshop_job(

@@ -692,10 +692,20 @@ function squad_mission(params)
                 attacker_hfid = true, defender_hfid = true, thief_hf = true,
                 capturer_hf = true, prisoner_hf = true, abductor = true, abductee = true,
                 leader = true, speaker = true,
+                attacker_general_hf = true, defender_general_hf = true,
+                a_tactician_hfid = true, d_tactician_hfid = true,
+                a_leader_hfid = true, d_leader_hfid = true,
             }
             local ENT_KEYS = {
                 entity = true, civ = true, site_civ = true, attacker_civ = true,
                 defender_civ = true, group = true,
+            }
+            local NUM_KEYS = {
+                a_tactics_roll = true, d_tactics_roll = true,
+                a_number = true, a_slain = true, d_number = true, d_slain = true,
+            }
+            local HF_VEC_KEYS = {
+                a_hfid = true, d_hfid = true, group1 = true, group2 = true,
             }
             for k, v in pairs(ev) do
                 local ks = tostring(k)
@@ -704,22 +714,33 @@ function squad_mission(params)
                         row.details[ks] = hf_label(v)
                     elseif ENT_KEYS[ks] then
                         row.details[ks] = entity_label(v)
+                    elseif NUM_KEYS[ks] then
+                        row.details[ks] = v
                     elseif ks == 'site' or ks == 'site_id' or ks == 'source_site' or ks == 'dest_site' then
                         local ts = df.world_site.find(v)
                         row.details[ks] = ts and (util.readable_name(ts.name, false) .. ' (#' .. tostring(v) .. ')') or tostring(v)
                     elseif ks == 'artifact' or ks == 'artifact_id' then
                         local art = df.artifact_record.find(v)
                         row.details[ks] = art and util.readable_name(art.name, false) or tostring(v)
-                    elseif ks == 'cause' and df.death_type and df.death_type[v] then
+                    elseif (ks == 'cause' or ks == 'death_cause') and df.death_type and df.death_type[v] then
                         row.details[ks] = df.death_type[v]
-                    elseif ks == 'slayer_race' or ks == 'race' then
+                    elseif ks == 'slayer_race' or ks == 'race' or ks == 'a_race' or ks == 'd_race' then
                         local cr = df.creature_raw.find(v)
                         row.details[ks] = cr and cr.creature_id or tostring(v)
                     elseif ks == 'item_type' and df.item_type[v] then
                         row.details[ks] = df.item_type[v]
                     elseif ks == 'reason' and df.history_event_reason and df.history_event_reason[v] then
                         row.details[ks] = df.history_event_reason[v]
+                    elseif ks == 'subtype' and etype == 'HIST_FIGURE_SIMPLE_BATTLE_EVENT'
+                           and df.history_event_simple_battle_subtype and df.history_event_simple_battle_subtype[v] then
+                        row.details[ks] = df.history_event_simple_battle_subtype[v]
                     end
+                elseif HF_VEC_KEYS[ks] and v and #v > 0 then
+                    local names = {}
+                    for vi = 0, #v - 1 do
+                        table.insert(names, hf_label(v[vi]))
+                    end
+                    row.details[ks] = util.arr(names)
                 end
             end
             return row

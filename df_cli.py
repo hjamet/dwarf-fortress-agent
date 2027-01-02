@@ -95,6 +95,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("alerts", help="Live crisis alerts only")
 
+    sp = sub.add_parser("combat-log", help="Fair-play blow-by-blow combat log (fort-wide, per fighter --unit-id, or list recent fighters)")
+    sp.add_argument("action", nargs="?", default="log", choices=["log", "fighters"])
+    sp.add_argument("--unit-id", type=int, default=None, help="Read a specific fighter's native Combat report log")
+    sp.add_argument("--since-id", type=int, default=-1)
+    sp.add_argument("--since-year", type=int, default=None)
+    sp.add_argument("--since-month", type=int, default=None)
+    sp.add_argument("--limit", type=int, default=200)
+
     sp = sub.add_parser("units", help="List citizens, livestock, visitors, wildlife, ghosts, hostiles, or all")
     sp.add_argument("--group", default="citizens", choices=["citizens", "livestock", "visitors", "wildlife", "ghosts", "hostiles", "all"])
 
@@ -670,6 +678,19 @@ def main(argv: list[str] | None = None) -> int:
                 _print_result(res, args.as_json, formatters.format_feed)
             elif args.cmd == "alerts":
                 _print_result(client.alerts(), True)
+            elif args.cmd == "combat-log":
+                _print_result(
+                    client.combat_log(
+                        action=args.action,
+                        unit_id=args.unit_id,
+                        since_id=args.since_id,
+                        since_year=args.since_year,
+                        since_month=args.since_month,
+                        limit=args.limit,
+                    ),
+                    True,
+                    action="combat-log",
+                )
             elif args.cmd == "units":
                 _print_result(client.units(group=args.group), args.as_json, formatters.format_units)
             elif args.cmd == "unit-detail":

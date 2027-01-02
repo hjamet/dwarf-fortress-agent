@@ -98,6 +98,7 @@ handlers = {
     -- Observation (works anywhere / fort-mode)
     status = {fn = mods.obs_status.status, require_fort = false},
     feed = {fn = mods.obs_status.feed, require_fort = true},
+    combat_log = {fn = mods.obs_status.combat_log, require_fort = true},
     alerts = {fn = mods.obs_status.alerts, require_fort = true},
     units = {fn = mods.obs_units.units, require_fort = true},
     unit_detail = {fn = mods.obs_units.unit_detail, require_fort = true},

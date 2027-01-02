@@ -600,27 +600,200 @@ function squad_mission(params)
 
     if action == 'reports' then
         local limit = util.opt_int(params, 'limit', 15)
+
+        local function tick_date(y, t)
+            local yt = tonumber(t) or 0
+            if yt < 0 then yt = 0 end
+            local doy = math.floor(yt / 1200)
+            return {year = tonumber(y) or 0, month = math.floor(doy / 28) + 1, day = (doy % 28) + 1}
+        end
+
+        local function hf_label(hf_id)
+            if hf_id == nil or hf_id < 0 then return nil end
+            local hf = df.historical_figure.find(hf_id)
+            if not hf then return ('hf#' .. tostring(hf_id)) end
+            local nm = util.readable_name(hf.name, false)
+            local cr = df.creature_raw.find(hf.race)
+            local race = cr and cr.creature_id or nil
+            return race and (nm .. ' (' .. race .. ')') or nm
+        end
+
+        local function entity_label(eid)
+            if eid == nil or eid < 0 then return nil end
+            local ent = df.historical_entity.find(eid)
+            if not ent then return ('ent#' .. tostring(eid)) end
+            local nm = util.readable_name(ent.name, false)
+            local cr = df.creature_raw.find(ent.race)
+            local race = cr and cr.creature_id or nil
+            return race and (nm .. ' (' .. race .. ')') or nm
+        end
+
+        local function describe_site(sid)
+            local ts = df.world_site.find(sid)
+            if not ts then return {id = sid, name = tostring(sid)} end
+            local dx = ts.pos.x - fort_site.pos.x
+            local dy = ts.pos.y - fort_site.pos.y
+            local dist = math.floor(math.sqrt(dx * dx + dy * dy) * 10 + 0.5) / 10
+            local owner_name, owner_race = nil, nil
+            if ts.cur_owner_id >= 0 then
+                local ent = df.historical_entity.find(ts.cur_owner_id)
+                if ent then
+                    owner_name = util.readable_name(ent.name, false)
+                    local cr = df.creature_raw.find(ent.race)
+                    owner_race = cr and cr.creature_id or tostring(ent.race)
+                end
+            end
+            local bld_counts = {}
+            for _, ab in ipairs(ts.buildings) do
+                local bt = df.abstract_building_type[ab:getType()] or tostring(ab:getType())
+                bld_counts[bt] = (bld_counts[bt] or 0) + 1
+            end
+            return {
+                id = ts.id,
+                name = util.readable_name(ts.name, false),
+                name_en = util.readable_name(ts.name, true),
+                type = df.world_site_type[ts.type] or tostring(ts.type),
+                dist = dist,
+                pos = {x = ts.pos.x, y = ts.pos.y},
+                owner = owner_name,
+                owner_race = owner_race,
+                structures_count = #ts.buildings,
+                structures = bld_counts,
+            }
+        end
+
+        local function resolve_subtype(it_val, sub_val)
+            if sub_val == nil or sub_val < 0 then return nil end
+            local it_name = df.item_type[it_val]
+            if not it_name then return tostring(sub_val) end
+            local cls = df['itemdef_' .. string.lower(it_name) .. 'st']
+            if not cls then return tostring(sub_val) end
+            local vec = cls.get_vector()
+            local def = vec and vec[sub_val] or nil
+            return def and def.id or tostring(sub_val)
+        end
+
+        local function decode_history_event(eid, fallback_y, fallback_t)
+            local ev = df.history_event.find(eid)
+            if not ev then
+                return {event_id = eid, type = 'UNKNOWN', date = tick_date(fallback_y, fallback_t)}
+            end
+            local etype = df.history_event_type[ev:getType()] or tostring(ev:getType())
+            local row = {
+                event_id = ev.id,
+                type = etype,
+                year = ev.year,
+                date = tick_date(ev.year, ev.seconds),
+                details = {},
+            }
+            local HF_KEYS = {
+                victim_hf = true, slayer_hf = true, wounder_hf = true, woundee_hf = true,
+                hfid = true, histfig = true, histfig1 = true, histfig2 = true,
+                attacker_hfid = true, defender_hfid = true, thief_hf = true,
+                capturer_hf = true, prisoner_hf = true, abductor = true, abductee = true,
+                leader = true, speaker = true,
+            }
+            local ENT_KEYS = {
+                entity = true, civ = true, site_civ = true, attacker_civ = true,
+                defender_civ = true, group = true,
+            }
+            for k, v in pairs(ev) do
+                local ks = tostring(k)
+                if type(v) == 'number' and v >= 0 then
+                    if HF_KEYS[ks] then
+                        row.details[ks] = hf_label(v)
+                    elseif ENT_KEYS[ks] then
+                        row.details[ks] = entity_label(v)
+                    elseif ks == 'site' or ks == 'site_id' or ks == 'source_site' or ks == 'dest_site' then
+                        local ts = df.world_site.find(v)
+                        row.details[ks] = ts and (util.readable_name(ts.name, false) .. ' (#' .. tostring(v) .. ')') or tostring(v)
+                    elseif ks == 'artifact' or ks == 'artifact_id' then
+                        local art = df.artifact_record.find(v)
+                        row.details[ks] = art and util.readable_name(art.name, false) or tostring(v)
+                    elseif ks == 'cause' and df.death_type and df.death_type[v] then
+                        row.details[ks] = df.death_type[v]
+                    elseif ks == 'slayer_race' or ks == 'race' then
+                        local cr = df.creature_raw.find(v)
+                        row.details[ks] = cr and cr.creature_id or tostring(v)
+                    elseif ks == 'item_type' and df.item_type[v] then
+                        row.details[ks] = df.item_type[v]
+                    elseif ks == 'reason' and df.history_event_reason and df.history_event_reason[v] then
+                        row.details[ks] = df.history_event_reason[v]
+                    end
+                end
+            end
+            return row
+        end
+
         local m_all = df.global.world.status.mission_reports
         local missions = {}
         local m_start = math.max(0, #m_all - limit)
         for i = #m_all - 1, m_start, -1 do
             local r = m_all[i]
             local searched = {}
+            local seen_sites = {}
             for _, sid in ipairs(r.searched_site) do
-                local ts = df.world_site.find(sid)
-                table.insert(searched, {id = sid, name = ts and util.readable_name(ts.name, false) or tostring(sid)})
+                seen_sites[sid] = true
+                table.insert(searched, describe_site(sid))
             end
+
+            local campaigns = {}
             local total_events = 0
-            for _, camp in ipairs(r.campaigns) do
-                total_events = total_events + camp.events_count
+            for cidx, camp in ipairs(r.campaigns) do
+                local tcnt = camp.travel_count or 0
+                local dep_y, dep_t, ret_y, ret_t = nil, nil, nil, nil
+                if tcnt > 0 and #camp.travel_year >= tcnt and #camp.travel_year_tick >= tcnt then
+                    dep_y = camp.travel_year[0]
+                    dep_t = camp.travel_year_tick[0]
+                    ret_y = camp.travel_year[tcnt - 1]
+                    ret_t = camp.travel_year_tick[tcnt - 1]
+                end
+                local dur_days = nil
+                if dep_y and ret_y then
+                    local dticks = (ret_y - dep_y) * 403200 + (ret_t - dep_t)
+                    dur_days = math.max(0, math.floor(dticks / 1200 + 0.5))
+                end
+
+                local evs = {}
+                local ecnt = camp.events_count or 0
+                total_events = total_events + ecnt
+                for ej = 0, math.min(ecnt, #camp.event_id) - 1 do
+                    local eid = camp.event_id[ej]
+                    local ey = (ej < #camp.event_year) and camp.event_year[ej] or r.year
+                    local et = (ej < #camp.event_year_tick) and camp.event_year_tick[ej] or r.year_tick
+                    local dec = decode_history_event(eid, ey, et)
+                    table.insert(evs, dec)
+                    -- Also collect site info if event references a site not in searched_site
+                    local raw_ev = df.history_event.find(eid)
+                    if raw_ev then
+                        local ok_s, s_val = pcall(function() return raw_ev.site end)
+                        if ok_s and type(s_val) == 'number' and s_val >= 0 and not seen_sites[s_val] then
+                            seen_sites[s_val] = true
+                            table.insert(searched, describe_site(s_val))
+                        end
+                    end
+                end
+
+                table.insert(campaigns, {
+                    campaign_index = cidx,
+                    travel_steps = tcnt,
+                    departure_date = dep_y and tick_date(dep_y, dep_t) or nil,
+                    return_date = ret_y and tick_date(ret_y, ret_t) or nil,
+                    duration_days = dur_days,
+                    events_count = ecnt,
+                    events = util.arr(evs),
+                })
             end
+
             table.insert(missions, {
                 index = i,
                 title = util.utf8(r.title),
                 year = r.year,
                 year_tick = r.year_tick,
+                date = tick_date(r.year, r.year_tick),
                 campaigns_count = #r.campaigns,
                 events_count = total_events,
+                campaigns = util.arr(campaigns),
                 searched_sites = util.arr(searched),
             })
         end
@@ -632,9 +805,15 @@ function squad_mission(params)
             local sr = s_all[i]
             local items = {}
             for j = 0, #sr.item_types - 1 do
+                local it_v = sr.item_types[j]
+                local sub_v = (j < #sr.item_subtypes) and sr.item_subtypes[j] or -1
+                local mt = (j < #sr.mat_types) and sr.mat_types[j] or -1
+                local mi = (j < #sr.mat_indices) and sr.mat_indices[j] or -1
+                local minfo = (mt >= 0) and dfhack.matinfo.decode(mt, mi) or nil
                 table.insert(items, {
-                    item_type = df.item_type[sr.item_types[j]] or tostring(sr.item_types[j]),
-                    item_subtype = sr.item_subtypes[j],
+                    item_type = df.item_type[it_v] or tostring(it_v),
+                    item_subtype = resolve_subtype(it_v, sub_v),
+                    material = minfo and minfo:toString() or nil,
                     count = (j < #sr.item_counts) and sr.item_counts[j] or 1,
                 })
             end
@@ -651,6 +830,8 @@ function squad_mission(params)
                 title = util.utf8(sr.title),
                 year = sr.year,
                 year_tick = sr.year_tick,
+                date = tick_date(sr.year, sr.year_tick),
+                empty = (#items == 0 and #creatures == 0),
                 items = util.arr(items),
                 creatures = util.arr(creatures),
             })

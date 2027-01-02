@@ -431,3 +431,160 @@ function feed(params)
         alerts = compute_alerts(),
     }
 end
+
+local function tick_to_df_date(year, tick)
+    local t = tonumber(tick) or 0
+    if t < 0 then t = 0 end
+    local day_of_year = math.floor(t / 1200)
+    local month = math.floor(day_of_year / 28) + 1
+    local day = (day_of_year % 28) + 1
+    return {year = tonumber(year) or 0, month = month, day = day}
+end
+
+-- Fair-play blow-by-blow combat report reader (mirrors DF's native Combat Reports & Unit Reports tabs).
+-- Supports:
+--   - unit_id = <int> : full blow-by-blow Combat report log for a specific fighter (u.reports.log.Combat)
+--   - action = 'fighters' : list living/recent units with non-empty combat logs sorted by latest report ID
+--   - default (no unit_id) : fortress-wide chronological combat/death/invasion sequence with continuation merging
+function combat_log(params)
+    local action = (params.action or 'log'):lower()
+    local limit = util.opt_int(params, 'limit', 200)
+    if limit < 1 then limit = 1 end
+
+    if action == 'fighters' then
+        local fighters = {}
+        local my_civ = df.global.plotinfo.civ_id
+        for _, u in ipairs(df.global.world.units.all) do
+            local clog = u.reports and u.reports.log and u.reports.log.Combat or nil
+            if clog and #clog > 0 then
+                local visible = dfhack.units.isCitizen(u) or dfhack.units.isFortControlled(u) or util.unit_visible(u)
+                if visible then
+                    local last_rid = clog[#clog - 1]
+                    local last_rep = df.report.find(last_rid)
+                    table.insert(fighters, {
+                        unit_id = u.id,
+                        name = util.visible_unit_name(u),
+                        dead = dfhack.units.isDead(u),
+                        citizen = dfhack.units.isCitizen(u),
+                        civ_id = u.civ_id,
+                        is_fort = (u.civ_id == my_civ),
+                        entries_count = #clog,
+                        latest_report_id = last_rid,
+                        latest_year = last_rep and last_rep.year or nil,
+                        latest_date = last_rep and tick_to_df_date(last_rep.year, last_rep.time) or nil,
+                    })
+                end
+            end
+        end
+        table.sort(fighters, function(a, b)
+            return (a.latest_report_id or -1) > (b.latest_report_id or -1)
+        end)
+        local trimmed = {}
+        for i = 1, math.min(#fighters, limit) do
+            table.insert(trimmed, fighters[i])
+        end
+        return {
+            action = 'fighters',
+            total_fighters = #fighters,
+            fighters = util.arr(trimmed),
+        }
+    end
+
+    local function merge_reports(raw_reports)
+        local merged = {}
+        for _, r in ipairs(raw_reports) do
+            local txt = util.utf8(r.text or '')
+            local atype = df.announcement_type[r.type] or tostring(r.type)
+            local prev = merged[#merged]
+            if r.flags.continuation and prev and prev.year == r.year and prev.time == r.time then
+                prev.text = prev.text .. ' ' .. txt
+            else
+                table.insert(merged, {
+                    id = r.id,
+                    type = atype,
+                    year = r.year,
+                    time = r.time,
+                    date = tick_to_df_date(r.year, r.time),
+                    repeat_count = r.repeat_count,
+                    pos = (r.pos and r.pos.x >= 0) and {x = r.pos.x, y = r.pos.y, z = r.pos.z} or nil,
+                    text = txt,
+                })
+            end
+        end
+        return merged
+    end
+
+    if params.unit_id ~= nil then
+        local uid = util.req_int(params, 'unit_id')
+        local u = util.resolve_unit(uid)
+        local clog = u.reports and u.reports.log and u.reports.log.Combat or nil
+        local raw = {}
+        if clog then
+            local start_idx = math.max(0, #clog - (limit * 2))
+            for i = start_idx, #clog - 1 do
+                local rep = df.report.find(clog[i])
+                if rep then table.insert(raw, rep) end
+            end
+        end
+        local entries = merge_reports(raw)
+        if #entries > limit then
+            local sliced = {}
+            for i = #entries - limit + 1, #entries do
+                table.insert(sliced, entries[i])
+            end
+            entries = sliced
+        end
+        return {
+            action = 'log',
+            unit_id = u.id,
+            unit_name = util.visible_unit_name(u),
+            dead = dfhack.units.isDead(u),
+            total_raw_reports = clog and #clog or 0,
+            returned = #entries,
+            entries = util.arr(entries),
+        }
+    end
+
+    -- Fortress-wide chronological combat/death/invasion sequence
+    local since_id = util.opt_int(params, 'since_id', -1)
+    local since_year = params.since_year and util.req_int(params, 'since_year') or nil
+    local since_month = params.since_month and util.req_int(params, 'since_month') or nil
+    local reports = df.global.world.status.reports
+    local raw_rev = {}
+    local max_raw = limit * 3
+    for i = #reports - 1, 0, -1 do
+        local r = reports[i]
+        if since_id >= 0 and r.id <= since_id then break end
+        if since_year and r.year < since_year then break end
+        local d = tick_to_df_date(r.year, r.time)
+        if since_year and since_month and r.year == since_year and d.month < since_month then break end
+        local atype = df.announcement_type[r.type] or tostring(r.type)
+        local txt = util.utf8(r.text or '')
+        local cat = classify_announcement(atype, txt)
+        if cat == 'combat' or cat == 'death' or cat == 'invasion' or cat == 'megabeast' or r.flags.continuation then
+            table.insert(raw_rev, r)
+            if #raw_rev >= max_raw then break end
+        end
+    end
+    local raw = {}
+    for i = #raw_rev, 1, -1 do
+        local r = raw_rev[i]
+        if #raw > 0 or not r.flags.continuation then
+            table.insert(raw, r)
+        end
+    end
+    local entries = merge_reports(raw)
+    if #entries > limit then
+        local sliced = {}
+        for i = #entries - limit + 1, #entries do
+            table.insert(sliced, entries[i])
+        end
+        entries = sliced
+    end
+    return {
+        action = 'log',
+        since_id = since_id,
+        returned = #entries,
+        entries = util.arr(entries),
+    }
+end

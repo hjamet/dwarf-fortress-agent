@@ -55,6 +55,25 @@ class DFAgentClient:
     def alerts(self) -> dict[str, Any]:
         return self.call("alerts", {})
 
+    def combat_log(
+        self,
+        *,
+        action: str = "log",
+        unit_id: int | None = None,
+        since_id: int = -1,
+        since_year: int | None = None,
+        since_month: int | None = None,
+        limit: int = 200,
+    ) -> dict[str, Any]:
+        p: dict[str, Any] = {"action": action, "since_id": since_id, "limit": limit}
+        if unit_id is not None:
+            p["unit_id"] = unit_id
+        if since_year is not None:
+            p["since_year"] = since_year
+        if since_month is not None:
+            p["since_month"] = since_month
+        return self.call("combat_log", p)
+
     def units(self, group: str = "citizens") -> dict[str, Any]:
         return self.call("units", {"group": group})
 

@@ -133,8 +133,36 @@ function petitions(params)
     local dtype = df.agreement_details_type[agr.details[0].type] or tostring(agr.details[0].type)
     if action == 'reject' then
         agr.flags.petition_not_accepted = true
+        local parley_invasions_cleared = 0
+        if dtype == 'Parley' then
+            local pdata = agr.details[0].data.Parley
+            if pdata then
+                pdata.end_year = df.global.cur_year
+                pdata.end_season_tick = df.global.cur_year_tick
+            end
+            local asker_civ = -1
+            if #agr.parties > 0 and #agr.parties[0].entity_ids > 0 then
+                asker_civ = agr.parties[0].entity_ids[0]
+            end
+            for _, inv in ipairs(df.global.plotinfo.invasions.list) do
+                if inv.flags.active and inv.flags.want_parley
+                   and (asker_civ < 0 or inv.civ_id == asker_civ) then
+                    inv.flags.want_parley = false
+                    inv.flags.parley = false
+                    inv.refused_demand_start_year = df.global.cur_year
+                    inv.refused_demand_start_season_count = df.global.cur_year_tick
+                    parley_invasions_cleared = parley_invasions_cleared + 1
+                end
+            end
+        end
         pets:erase(pet_idx)
-        return {action = 'reject', agreement_id = aid, type = dtype, pending_remaining = #pets}
+        return {
+            action = 'reject',
+            agreement_id = aid,
+            type = dtype,
+            parley_invasions_cleared = parley_invasions_cleared,
+            pending_remaining = #pets,
+        }
     end
 
     -- Accept
